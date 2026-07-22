@@ -1,0 +1,32 @@
+# Monthly evaluation (Loop 2).
+# Backfills matured prediction outcomes and prints the accuracy + live-calibration report
+# to the Actions log — the honest check on whether the model's bands mean what they say.
+# Retraining stays a human decision (run `python -m prediction_engine.train --rebuild`).
+# Public repo => unlimited GitHub Actions minutes.
+
+name: monthly_evaluation
+
+on:
+  schedule:
+    - cron: "0 2 1 * *"   # 02:00 UTC on the 1st of each month
+  workflow_dispatch: {}     # allow manual runs
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Backfill outcomes + report prediction accuracy & calibration
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: python -m prediction_engine.evaluate

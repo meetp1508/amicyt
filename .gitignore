@@ -1,0 +1,26 @@
+# Secrets
+.env
+
+# Local training data (produced by prediction_engine/train.py)
+prediction_engine/data/
+*.pkl
+# ...but DO ship the trained model — the prediction tool needs it in the deployed app.
+!prediction_engine/model.pkl
+
+# Streamlit local secrets
+.streamlit/secrets.toml
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# Tooling / OS
+.pytest_cache/
+.mypy_cache/
+.DS_Store
+*.log

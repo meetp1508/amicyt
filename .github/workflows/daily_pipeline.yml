@@ -1,0 +1,37 @@
+# Daily pipeline (Step 5).
+# Refreshes symbols already cached in Supabase and pings the DB so the free tier
+# doesn't pause. New symbols are still fetched on demand by the app, never here.
+# Public repo => unlimited GitHub Actions minutes.
+
+name: daily_pipeline
+
+on:
+  schedule:
+    - cron: "30 1 * * *"   # 01:30 UTC ~ 07:00 IST (after US close, before IST open)
+  workflow_dispatch: {}     # allow manual runs
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Refresh cached-symbol prices + ping Supabase (prevents free-tier pause)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          # REQUIRED by the portfolio monitor: `portfolio` and `alerts` are RLS-protected, so the
+          # publishable key cannot see them. Without this the monitor raised RuntimeError every
+          # night, run_daily swallowed it as "non-fatal", and the alerts feature never once ran.
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          NEWSAPI_KEY: ${{ secrets.NEWSAPI_KEY }}
+        run: python -m data_pipeline.run_daily

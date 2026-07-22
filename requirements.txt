@@ -1,0 +1,44 @@
+# Orchestrator LLM (current supported SDK; google-generativeai is deprecated)
+google-genai>=1.0.0
+
+# Data sources
+yfinance>=0.2.40          # OHLCV prices via .NS/.BO suffixes (Step 1) — works from datacenter IPs
+# openchart               # NSE charting API — IP-blocked from datacenter IPs; only usable from an unblocked Indian residential IP
+feedparser>=6.0.0         # free RSS news (Step 3)
+requests>=2.31.0
+beautifulsoup4>=4.12.0    # Screener.in scraping (Step 4)
+
+# Features + model (Step 2)
+pandas>=2.0.0
+numpy>=1.24.0
+pandas-ta>=0.4.71b0       # 0.4.x is NumPy-2 safe (older 0.3.14b0 imports the removed numpy.NaN)
+xgboost>=2.0.0
+lightgbm>=4.0.0           # v4 "Accuracy 3": a MEMBER of the shipped 6m ensemble (5d is still a
+                          # single XGBoost — it lost the walk-forward comparison). RUNTIME dep, not
+                          # training-only: model.pkl unpickles an LGBMClassifier, so the web process
+                          # imports it on the first prediction. See prediction_engine/ensemble.py.
+scikit-learn>=1.3.0       # CalibratedClassifierCV, calibration_curve
+matplotlib>=3.7.0         # reliability-diagram PNGs
+pyarrow>=14.0.0           # local training parquet cache
+backtesting>=0.3.3        # walk-forward / backtesting.py
+
+# Database (Supabase / Postgres + pgvector)
+supabase>=2.0.0
+psycopg2-binary>=2.9.0     # direct Postgres connection for schema DDL / pipelines
+
+# Backend + frontend (Step 5)
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+streamlit>=1.42.0         # native OIDC login (st.login / st.user) for user sessions
+Authlib>=1.3.2           # Google OIDC — st.login (Streamlit) + FastAPI OAuth (backend/auth.py)
+itsdangerous>=2.1.0      # signs the FastAPI login session cookie (Starlette SessionMiddleware)
+httpx>=0.27.0            # Authlib's OAuth token/userinfo calls (FastAPI frontend login)
+
+# Config
+python-dotenv>=1.0.0
+
+# --- dev / QA ---
+# Regression suite (tests/). `pytest` runs offline + real-Supabase tests; the Gemini end-to-end
+# tests are gated behind RUN_LLM=1 because the free tier is ~20 requests/DAY. See BUGS.md.
+pytest>=8.0.0
+playwright>=1.40.0        # UI verification: drives both themes, asserts no fabricated numbers

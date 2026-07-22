@@ -1,0 +1,14 @@
+sector,symbol,yf_ticker,label
+Bank,NIFTY_BANK,^NSEBANK,Nifty Bank
+IT,NIFTY_IT,^CNXIT,Nifty IT
+Pharma,NIFTY_PHARMA,^CNXPHARMA,Nifty Pharma
+Auto,NIFTY_AUTO,^CNXAUTO,Nifty Auto
+FMCG,NIFTY_FMCG,^CNXFMCG,Nifty FMCG
+Metals,NIFTY_METAL,^CNXMETAL,Nifty Metal
+Realty,NIFTY_REALTY,^CNXREALTY,Nifty Realty
+Energy,NIFTY_ENERGY,^CNXENERGY,Nifty Energy
+Media,NIFTY_MEDIA,^CNXMEDIA,Nifty Media
+Financials,NIFTY_FIN_SERVICE,NIFTY_FIN_SERVICE.NS,Nifty Financial Services
+PSU Bank,NIFTY_PSU_BANK,^CNXPSUBANK,Nifty PSU Bank
+Private Bank,NIFTY_PVT_BANK,NIFTY_PVT_BANK.NS,Nifty Private Bank
+Infrastructure,NIFTY_INFRA,^CNXINFRA,Nifty Infrastructure
