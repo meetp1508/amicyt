@@ -49,9 +49,24 @@ _PLANS: dict[str, list[tuple[str, str]]] = {
     # exposed and this is only the suggested FIRST step.
     "portfolio": [
         ("get_portfolio_overview", "read the whole book: P&L, sector exposure, concentration")],
+    # master-plan-v6 §2: one batch call, not N single-symbol round-trips. compare_symbols pulls
+    # valuation, quality, momentum and the value-screen for every name at once from the same
+    # cache-first fetchers — so a 3-way compare resolves in one tool call instead of 3-9.
     "compare": [
-        ("get_fundamentals", "compare valuations & returns"),
-        ("get_price_history", "compare price/momentum")],
+        ("compare_symbols", "all named companies side by side in one call")],
+    # master-plan-v6 §1. One tool, no arguments, no network — and nothing else belongs here: a
+    # question about our accuracy must be answered from the measured numbers, not from a stock.
+    "methodology": [
+        ("get_methodology", "the real measured accuracy, limits and rejected inputs")],
+    # master-plan-v6 §4: a mutual-fund question. One batched fund tool; other tools stay exposed
+    # (not pruned) so "compare this fund with that stock" can still reach them.
+    "fund": [
+        ("get_fund_overview", "NAV, category, CAGRs and the fund screen")],
+    # BUGS M14: a request for fund IDEAS ("which fund should I invest in?", "top 5 funds"). Not
+    # pruned — all tools stay exposed so a follow-up ("compare the top two", "how's my book?") is
+    # still reachable — this is only the suggested FIRST step.
+    "fund_suggest": [
+        ("suggest_funds", "real, established funds in the fitting category — facts, not a buy list")],
     # A full analysis, a debate, or an unclassified question: use everything.
     "analysis": [
         ("get_fundamentals", "valuation & quality"),

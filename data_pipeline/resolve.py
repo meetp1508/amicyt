@@ -73,9 +73,14 @@ def _tokens(s: str) -> list[str]:
     return re.findall(r"[A-Z0-9]+", s.upper())
 
 
+# Dropped from both sides of every lexical comparison. "AND" is here because a registered name
+# writes it as "&" ("Larsen & Toubro Ltd") while a person types the word — see _and_variant.
+_IGNORED_TOKENS = ("LTD", "LIMITED", "AND")
+
+
 def _core(name: str) -> str:
     """'Tata Steel Ltd' -> 'TATASTEEL' — a company name reduced to ticker shape."""
-    stripped = [t for t in _tokens(name) if t not in ("LTD", "LIMITED")]
+    stripped = [t for t in _tokens(name) if t not in _IGNORED_TOKENS]
     return "".join(stripped)
 
 
@@ -105,7 +110,8 @@ def _anchored(query: str, name: str) -> bool:
     answer about MCX. Requiring each query token to START a token of the company name (or the
     ticker to prefix the name reduced to ticker shape) kills that class outright.
     """
-    q_tokens, n_tokens = _tokens(query), _tokens(name)
+    q_tokens = [t for t in _tokens(query) if t not in _IGNORED_TOKENS]
+    n_tokens = _tokens(name)
     if not q_tokens:
         return False
     if all(any(n == q or (len(q) >= 3 and n.startswith(q)) for n in n_tokens) for q in q_tokens):
@@ -189,6 +195,35 @@ def _search(query: str) -> tuple[tuple[str, str], ...]:
     return tuple((slug, name) for slug, name in hits if slug)
 
 
+def _and_variant(query: str) -> str | None:
+    """'Larsen and Toubro' <-> 'Larsen & Toubro', or None if the query has neither form."""
+    if re.search(r"\bAND\b", query, re.I):
+        return re.sub(r"\s*\bAND\b\s*", " & ", query, flags=re.I).strip()
+    if "&" in query:
+        return re.sub(r"\s*&\s*", " and ", query).strip()
+    return None
+
+
+def _search_variants(query: str) -> tuple[tuple[str, str], ...]:
+    """Screener search, retried once with 'and' <-> '&' swapped when the first try finds nothing.
+
+    Screener's search is a literal substring match over registered names, and it returns ZERO hits
+    for "Larsen and Toubro" — the company is registered as *Larsen & Toubro Ltd*. With no variant
+    to fall back on, every tool answered "no data" for India's largest engineering conglomerate
+    asked by the name people actually say, and neither documented recovery could help: the
+    retry-with-the-full-company-name hint was already satisfied, and the prompt rightly forbids the
+    model substituting LT from memory. (Screener happens to index "Mahindra and Mahindra", which is
+    why this looked like it worked.)
+
+    Cheap and safe: one extra cached call only on a total miss, and _accept() still has to approve
+    whatever the variant drags back. (BUGS H8.)
+    """
+    if (hits := _search(query)):
+        return hits
+    variant = _and_variant(query)
+    return _search(variant) if variant else ()
+
+
 def ambiguous_matches(query: str) -> list[dict] | None:
     """Several LIVE listings match this name — the caller must ask which, not guess.
 
@@ -205,7 +240,7 @@ def ambiguous_matches(query: str) -> list[dict] | None:
         return None
 
     q_tokens = _tokens(norm)
-    live = [(s, n) for s, n in _search(query) if not _dead_marker(n) and _is_stock(n)]
+    live = [(s, n) for s, n in _search_variants(query) if not _dead_marker(n) and _is_stock(n)]
     if any(s == norm for s, _ in live):        # user gave a real ticker — nothing to ask
         return None
 
@@ -240,7 +275,7 @@ def resolve_symbol(query: str) -> str:
         return rec["successors"][0] if len(rec["successors"]) == 1 else norm
     if _has_cached_prices(norm):   # already known AND real — trust it, skip the API
         return norm
-    results = _search(query)
+    results = _search_variants(query)
     if not results:
         return norm
     # Prefer the first hit that is an actual company, so a query can never resolve to the
@@ -260,10 +295,101 @@ def resolve_symbol(query: str) -> str:
         return norm    # fuzzy noise (LTI -> MCX). Better a clean "no data" than the wrong company.
 
     if name:
-        _NAMES[slug] = name
+        remember_name(slug, name)
     return slug
 
 
 def resolved_name(symbol: str) -> str | None:
     """Company name captured during resolution (for building better news queries)."""
     return _NAMES.get(symbol.upper())
+
+
+_NAME_MISSES: set[str] = set()   # symbols known to have no stored name — see remember_name
+
+
+def remember_name(symbol: str, name: str | None) -> None:
+    """Record a name learned anywhere, so `company_name` stops missing on that symbol.
+
+    Every write to the positive cache goes through here, and every one of them clears the negative
+    cache entry. That pairing is the fix: `company_name` used to be @lru_cache'd over a function
+    that returns None on a miss, so a symbol asked about BEFORE its name was known kept coming back
+    nameless for the life of the process — on the long-running server this was built for. The field
+    it was silently dropping is the only one that can reveal a mis-resolution when every other
+    field succeeds. (BUGS M11.)
+    """
+    norm = _normalize(symbol)
+    if norm and name:
+        _NAMES[norm] = name
+        _NAME_MISSES.discard(norm)
+
+
+def company_name(symbol: str) -> str | None:
+    """The registered company name for a canonical symbol, or None if we don't know it.
+
+    `resolved_name` only knows a symbol this PROCESS resolved live; a symbol that took the
+    cached fast path (`_has_cached_prices`) never touched Screener, so its name is missing
+    exactly when the process has been up a while. So fall back to `instruments.name`, filled by
+    `ingest_symbol` at first fetch and by `data_pipeline.backfill_names` for everything older.
+
+    Reads only — never the network. See `backfill_name` for why that rule is load-bearing.
+
+    Why this exists at all: a wrong-but-real ticker returns a perfectly HEALTHY payload, so
+    neither the symbol nor the presence of data can reveal a mis-resolution — asked about
+    "SBI Funds" and answered with SBIN, every field looks right. The company name is the one
+    field that can show it, which is why the tool payloads carry it and the prompt requires
+    the model to check it before quoting a single figure.
+
+    Misses are cached too (one DB read per unnamed symbol per process, not per tool call), but in a
+    SEPARATE set that `remember_name` clears — so a name that arrives later is picked up at once.
+    """
+    norm = _normalize(symbol)
+    if not norm:
+        return None
+    if (name := _NAMES.get(norm)):
+        return name
+    if norm in _NAME_MISSES:
+        return None
+    if (name := _name_from_db(norm)):
+        remember_name(norm, name)
+        return name
+    _NAME_MISSES.add(norm)
+    return None
+
+
+def backfill_name(symbol: str) -> str | None:
+    """Look the name up from Screener and persist it. NOT for the request path.
+
+    `company_name` deliberately never reaches the network: it runs on every tool result, and an
+    extra Screener call per call is how you get rate-limited — which then breaks the *price*
+    repair path that shares this host, several tools away from anything to do with names.
+    (That is exactly what a first cut of this did: the whole suite went red at
+    `screener.parse_quote`, nowhere near resolve.py.)
+
+    So names are filled in out of band — here, by `data_pipeline.backfill_names` and by
+    `ingest_symbol` at first fetch — and the request path only ever reads what is already stored.
+    Matched by EXACT slug: a fuzzy hit would put the wrong company name on a right symbol, which
+    is worse than having none at all, since the model is told to trust this field.
+    """
+    norm = _normalize(symbol)
+    name = next((n for s, n in _search(norm) if s == norm), None)
+    if name:
+        remember_name(norm, name)
+        _persist_name(norm, name)
+    return name
+
+
+def _name_from_db(symbol: str) -> str | None:
+    try:
+        rows = (get_supabase().table("instruments").select("name")
+                .eq("symbol", symbol).limit(1).execute().data)
+    except Exception:
+        return None                      # never fail a tool call over a cosmetic field
+    return (rows[0].get("name") if rows else None) or None
+
+
+def _persist_name(symbol: str, name: str) -> None:
+    """Best-effort write-back. `instruments` is a public cache table (no RLS), same as prices."""
+    try:
+        get_supabase().table("instruments").update({"name": name}).eq("symbol", symbol).execute()
+    except Exception:
+        pass

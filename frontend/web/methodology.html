@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How this works · Amicyt</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            brand: { DEFAULT: '#2563EB', hover: '#1E52D0', soft: '#E8EEFD' },
+            ink: { DEFAULT: '#111827', muted: '#6B7280', faint: '#9CA3AF' },
+            up: { DEFAULT: '#12833B', soft: '#E6F4EA' },
+            down: { DEFAULT: '#D33A2C', soft: '#FBE9E7' },
+          },
+          boxShadow: { card: '0 1px 2px rgba(16,24,40,0.06)' },
+        },
+      },
+    };
+    // Match the chat UI's stored theme before first paint, so this page never flashes white.
+    (function () {
+      var t = 'light';
+      try { t = localStorage.getItem('ss-theme') || 'light'; } catch (e) {}
+      document.documentElement.classList.toggle('dark', t === 'dark');
+      document.documentElement.classList.toggle('light', t !== 'dark');
+    })();
+  </script>
+  <style>
+    html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+    .card { border-radius: 1rem; border-width: 1px; padding: 1.25rem 1.4rem; }
+  </style>
+</head>
+
+<body class="font-sans bg-white text-ink dark:bg-[#0E1116] dark:text-[#E6E9EE] antialiased">
+  <div class="max-w-3xl mx-auto px-5 py-12">
+
+    <a href="/" class="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-brand transition-colors mb-8">&larr; Back to Amicyt</a>
+
+    <h1 class="text-3xl font-bold tracking-tight">How this works, and how accurate it really is</h1>
+    <p class="text-ink-muted mt-3 leading-relaxed">
+      Most tools in this category do not publish their error rate. The numbers on this page are the
+      real measured ones, generated from the model that is actually deployed &mdash; not a rounded-up
+      version of them. If they look unimpressive, that is the honest state of the problem, and you
+      should weigh our answers accordingly.
+    </p>
+
+    <div id="content" class="mt-10 space-y-6">
+      <p class="text-ink-muted text-sm">Loading the measured numbers&hellip;</p>
+    </div>
+
+    <p class="text-xs text-ink-faint mt-12 pt-6 border-t border-[#ECEEF1] dark:border-[#1C222B]">
+      Analysis only &mdash; this system does not place trades and does not give investment advice.
+      Every figure on this page is served live from
+      <a href="/methodology.json" class="underline hover:text-brand">/methodology.json</a>, the same
+      payload the assistant itself reads when you ask it how accurate it is.
+    </p>
+  </div>
+
+  <script>
+    // Everything below RENDERS /methodology.json — it never restates a number of its own.
+    // A static page with the figures typed into the markup would be one retrain away from lying,
+    // and this is the one page in the app where that would be unforgivable.
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    const CARD = 'card bg-white dark:bg-[#12171E] border-[#ECEEF1] dark:border-[#1C222B] shadow-card';
+    const H = (t) => `<h2 class="text-lg font-semibold tracking-tight mb-3">${esc(t)}</h2>`;
+    const P = (t) => `<p class="text-[15px] leading-relaxed text-ink-muted">${esc(t)}</p>`;
+    const NUM = (v) => (v === null || v === undefined ? '&mdash;' : esc(v));
+
+    function statTile(label, value, sub) {
+      return `<div class="rounded-xl border border-[#ECEEF1] dark:border-[#1C222B] bg-[#F7F8FA] dark:bg-[#0B0E12] px-4 py-3">
+        <div class="text-[11px] font-semibold tracking-[0.08em] uppercase text-ink-faint">${esc(label)}</div>
+        <div class="font-mono text-2xl font-bold mt-1">${NUM(value)}</div>
+        ${sub ? `<div class="text-xs text-ink-muted mt-1">${esc(sub)}</div>` : ''}
+      </div>`;
+    }
+
+    function render(d) {
+      const out = [];
+      const acc = d.accuracy || {};
+      const shipped = acc.shipped_walk_forward_auc || {};
+      const cal = d.calibration || {};
+      const model = d.model || {};
+
+      // ---- headline accuracy
+      const tiles = Object.entries(shipped).map(([h, v]) =>
+        statTile(`${h} walk-forward AUC`, v.walk_forward_auc,
+                 `${v.learner} · won ${v.folds_won_vs_alternative} folds`)).join('');
+      out.push(`<section class="${CARD}">
+        ${H('Directional accuracy')}
+        ${P(acc.headline || '')}
+        <div class="grid sm:grid-cols-2 gap-3 mt-4">${tiles}</div>
+        <p class="text-sm text-ink-muted mt-4 leading-relaxed">${esc(acc.single_split_caveat || '')}</p>
+        <p class="text-sm text-ink-muted mt-3 leading-relaxed">${esc(acc.ceiling || '')}</p>
+      </section>`);
+
+      // ---- calibration (the least flattering number here, so it gets its own card)
+      const ece = cal.walk_forward_ece || {};
+      out.push(`<section class="${CARD}">
+        ${H('Calibration — does a stated likelihood match reality?')}
+        ${P(cal.metric || '')}
+        <div class="grid sm:grid-cols-2 gap-3 mt-4">
+          ${statTile('5d calibration error', ece['5d'], 'lower is better')}
+          ${statTile('6m calibration error', ece['6m'], 'lower is better')}
+        </div>
+        <p class="text-sm mt-4 leading-relaxed rounded-lg px-4 py-3 bg-down-soft dark:bg-[#2A1615] text-ink dark:text-[#E6E9EE]">${esc(cal.reading || '')}</p>
+      </section>`);
+
+      // ---- regime split
+      const reg = model.six_month_by_regime || {};
+      const regRow = (label, r) => !r ? '' : `<tr class="border-b border-[#ECEEF1] dark:border-[#1C222B]">
+        <td class="py-2 pr-4 font-medium">${esc(label)}</td>
+        <td class="py-2 pr-4 font-mono">${NUM(r.directional_accuracy_pct)}%</td>
+        <td class="py-2 pr-4 font-mono text-ink-muted">${NUM(r.model_said_up_pct)}%</td>
+        <td class="py-2 font-mono text-ink-muted">${NUM(r.actually_went_up_pct)}%</td></tr>`;
+      if (reg.rising_market || reg.falling_market) {
+        out.push(`<section class="${CARD}">
+          ${H('The 6-month model, split by market regime')}
+          <div class="overflow-x-auto"><table class="w-full text-sm mt-1">
+            <thead><tr class="border-b-2 border-[#E6E8EB] dark:border-[#262D37] text-left text-ink-faint">
+              <th class="py-2 pr-4 font-semibold">Market</th><th class="py-2 pr-4 font-semibold">Got it right</th>
+              <th class="py-2 pr-4 font-semibold">Said "up"</th><th class="py-2 font-semibold">Actually up</th>
+            </tr></thead>
+            <tbody>${regRow('Rising', reg.rising_market)}${regRow('Falling', reg.falling_market)}</tbody>
+          </table></div>
+          <p class="text-sm text-ink-muted mt-4 leading-relaxed">${esc(reg.reading || '')}</p>
+        </section>`);
+      }
+
+      // ---- why bands
+      const bands = (model.bands_most_to_least_likely || []).map((b, i) =>
+        `<li class="flex items-baseline gap-3"><span class="font-mono text-xs text-ink-faint w-5 shrink-0">${i + 1}</span>
+         <span class="font-medium">${esc(b)}</span></li>`).join('');
+      out.push(`<section class="${CARD}">
+        ${H('Why you see a band, not a percentage')}
+        ${P(d.why_bands_not_percentages || '')}
+        ${bands ? `<ul class="text-sm mt-4 space-y-1.5">${bands}</ul>` : ''}
+        ${model.bands_note ? `<p class="text-xs text-ink-faint mt-3 leading-relaxed">${esc(model.bands_note)}</p>` : ''}
+      </section>`);
+
+      // ---- rejected inputs
+      const rej = (d.rejected_inputs || []).map((r) => `<div class="py-4 border-b border-[#ECEEF1] dark:border-[#1C222B] last:border-0">
+        <div class="flex flex-wrap items-baseline gap-2">
+          <span class="font-semibold">${esc(r.candidate)}</span>
+          <span class="text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-down-soft dark:bg-[#2A1615] text-down">${esc(r.verdict)}</span>
+          <span class="text-xs text-ink-faint font-mono">${esc(r.measured)}</span>
+        </div>
+        <p class="text-sm text-ink-muted mt-2 leading-relaxed">${esc(r.reason)}</p>
+        ${r.still_shipped_as ? `<p class="text-xs text-ink-faint mt-2">Still shown as ${esc(r.still_shipped_as)} — a displayed fact, not a model input.</p>` : ''}
+      </div>`).join('');
+      out.push(`<section class="${CARD}">
+        ${H(`${d.rejected_inputs_count || 0} candidate inputs were tested and rejected`)}
+        ${P('Each of these was proposed as a way to make the model better, measured against the walk-forward bar, and dropped for failing it. A negative result written down is a deliverable: it stops the next person spending a week rediscovering it.')}
+        <div class="mt-2">${rej}</div>
+      </section>`);
+
+      // ---- limits
+      const limits = (d.what_it_cannot_do || []).map((l) =>
+        `<li class="flex gap-2.5"><span class="text-down font-bold shrink-0">&times;</span><span>${esc(l)}</span></li>`).join('');
+      out.push(`<section class="${CARD}">
+        ${H('What this cannot do')}
+        <ul class="text-[15px] leading-relaxed text-ink-muted space-y-2 mt-1">${limits}</ul>
+      </section>`);
+
+      // ---- provenance
+      out.push(`<section class="${CARD}">
+        ${H('The deployed model')}
+        <dl class="text-sm grid grid-cols-[auto,1fr] gap-x-6 gap-y-2">
+          <dt class="text-ink-faint">Version</dt><dd class="font-mono">${NUM(model.model_version)}</dd>
+          <dt class="text-ink-faint">Trained</dt><dd class="font-mono">${NUM(model.trained_at)}</dd>
+          <dt class="text-ink-faint">Universe</dt><dd class="font-mono">${NUM(model.training_universe)}</dd>
+          <dt class="text-ink-faint">Features</dt><dd class="font-mono">${NUM(model.feature_count)}</dd>
+          <dt class="text-ink-faint">Min. history</dt><dd class="font-mono">${NUM(model.minimum_price_history_sessions)} sessions</dd>
+        </dl>
+        <p class="text-sm text-ink-muted mt-4 leading-relaxed">${esc(d.what_this_is || '')}</p>
+      </section>`);
+
+      document.getElementById('content').innerHTML = out.join('');
+    }
+
+    fetch('/methodology.json')
+      .then((r) => r.json())
+      .then(render)
+      .catch(() => {
+        document.getElementById('content').innerHTML =
+          `<p class="text-sm text-down">Could not load the measured numbers. They are not being
+           withheld — the endpoint is <a class="underline" href="/methodology.json">/methodology.json</a>
+           and this page is only a renderer for it.</p>`;
+      });
+  </script>
+</body>
+</html>

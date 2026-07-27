@@ -53,6 +53,24 @@ def canonical_symbol(symbol: str) -> str:
     raw = (symbol or "").strip()
     if not raw:
         return ""
+    # v6 §4: a MUTUAL FUND is stored as 'MF:<amfi_code>', never run through the STOCK resolver
+    # (which would send a fund name to Screener's company search and mangle it). An 'MF:' symbol or
+    # a clear fund query resolves via resolve_fund; an ambiguous fund name is rejected so the user
+    # picks, rather than a wrong scheme being stored silently.
+    try:
+        from data_pipeline import resolve_fund as rf
+        if rf.amfi_code_from_symbol(raw) or rf.is_fund_query(raw):
+            resolved = rf.resolve_fund(raw)
+            if resolved and resolved.get("ambiguous"):
+                raise ValueError(
+                    "that fund name matches several schemes — add it by its exact name or AMFI "
+                    "code (e.g. 'MF:122639'), or specify Direct/Regular")
+            if resolved and resolved.get("amfi_code"):
+                return rf.symbol_for_code(resolved["amfi_code"])
+    except ValueError:
+        raise
+    except Exception:
+        pass
     try:
         from data_pipeline.resolve import resolve_symbol
         return resolve_symbol(raw)

@@ -26,6 +26,7 @@ Fundamentals move quarterly, so the freshness window is long (FRESHNESS_DAYS).
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 from bs4 import BeautifulSoup
 
@@ -198,6 +199,35 @@ def has_fresh_fundamentals(instrument_id: int) -> bool:
     return (dt.datetime.now(dt.timezone.utc) - last) < dt.timedelta(days=FRESHNESS_DAYS)
 
 
+_MISSING_COL_RE = re.compile(r"Could not find the '([^']+)' column")
+
+
+def _upsert_tolerating_missing_columns(table: str, row: dict, on_conflict: str) -> list[str]:
+    """Upsert `row`, dropping any column this database does not have yet. Returns those dropped.
+
+    schema.sql GROWS columns over time — the value screen added eps/borrowings/equity — and a
+    deployment whose Supabase has not re-run it is missing them. PostgREST rejects the WHOLE
+    upsert with PGRST204 over one unknown column, so `get_fundamentals`, which needs none of
+    those three fields to answer, was failing outright for EVERY symbol on such a database.
+
+    A partial cache row beats no answer: P/E, ROE and revenue are already parsed and cost
+    nothing to store. Applying the migration simply restores the dropped fields — nothing here
+    has to change. Only PGRST204 is swallowed; any other error still raises.
+    """
+    payload, dropped = dict(row), []
+    for _ in range(len(row)):
+        try:
+            get_supabase().table(table).upsert(payload, on_conflict=on_conflict).execute()
+            return dropped
+        except Exception as e:
+            missing = _MISSING_COL_RE.search(str(e))
+            if missing is None or missing.group(1) not in payload:
+                raise
+            payload.pop(missing.group(1))
+            dropped.append(missing.group(1))
+    return dropped
+
+
 def _upsert_annual(instrument_id: int, series: list[dict], basis: str | None,
                    fetched_at: str) -> None:
     """Cache the fiscal-year series behind get_value_score's multi-year criteria.
@@ -258,7 +288,6 @@ def ingest_symbol(symbol: str) -> int:
         "borrowings": data.get("borrowings"), "equity": data.get("equity"),
         "fetched_at": fetched_at,
     }
-    get_supabase().table("fundamentals").upsert(
-        row, on_conflict="instrument_id,period").execute()
+    _upsert_tolerating_missing_columns("fundamentals", row, "instrument_id,period")
     _upsert_annual(instrument_id, data.get("annual") or [], data.get("basis"), fetched_at)
     return 1

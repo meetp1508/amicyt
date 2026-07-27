@@ -33,6 +33,7 @@ import yfinance as yf
 
 from data_pipeline.market_calendar import last_completed_session
 from data_pipeline.quotes import intraday_ohlc, repair_close
+from data_pipeline.resolve import resolved_name
 from db.client import (
     get_instrument_id, get_or_create_instrument, get_supabase, is_stock, select_all,
 )
@@ -165,7 +166,11 @@ def ingest_symbol(symbol: str) -> int:
     if df.empty:
         return 0
 
-    instrument_id = existing_id or get_or_create_instrument(symbol)
+    # Record the company name resolution just learned. It costs nothing here (it is already in
+    # memory) and it is what lets a LATER process — one that served this symbol off the cached
+    # fast path and never called Screener — still tell the model WHICH company it fetched.
+    instrument_id = existing_id or get_or_create_instrument(
+        symbol, name=resolved_name(symbol))
     rows = [
         {
             "instrument_id": instrument_id,
@@ -266,6 +271,10 @@ def refresh_cached_symbols() -> int:
             if is_stock(row):
                 total += ingest_symbol(symbol)
                 continue
+            if kind == "mutual_fund":
+                from data_pipeline.ingest_funds import refresh_fund
+                total += refresh_fund(symbol)      # NAV via AMFI/mfapi, never yfinance
+                continue
             tk = tickers.get(kind, {}).get(symbol.upper().strip())
             if not tk:
                 print(f"[refresh] {symbol}: no yfinance ticker registered for "
@@ -276,6 +285,21 @@ def refresh_cached_symbols() -> int:
             # Per-symbol resilient: one delisted ticker or yfinance hiccup must not abort the
             # nightly refresh for every symbol after it.
             print(f"[refresh] {symbol}: {e}")
+
+    # Pre-warm the CURATED fund universe (BUGS M14/M15) so "which funds returned the most" can rank
+    # across categories from cache instead of ~50 live fetches on the first user question. Bounded
+    # to the curated list and cache-first (12h freshness), so this adds at most one fetch per fund
+    # per day. Best-effort — a fund-feed hiccup must not abort the stock refresh above.
+    try:
+        from data_pipeline.fund_universe import CURATED_FUNDS
+        from data_pipeline.ingest_funds import refresh_fund
+        for code, _name in {c: n for lst in CURATED_FUNDS.values() for c, n in lst}.items():
+            try:
+                total += refresh_fund(code)
+            except Exception as e:
+                print(f"[refresh] curated fund {code}: {e}")
+    except Exception as e:
+        print(f"[refresh] curated fund pre-warm skipped: {e}")
     return total
 
 

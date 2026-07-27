@@ -26,6 +26,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend import auth, suggestions
+from db import alert_rules as alert_rules_db
 from db import alerts as alerts_db
 from db import chats, portfolio
 from db.client import log_interaction, recent_interactions, save_feedback
@@ -71,6 +72,9 @@ class AskResponse(BaseModel):
     feedback_token: str | None = None          # signed capability to rate THIS answer (see /feedback)
     conversation_id: str | None = None         # set when the turn was saved
     title: str | None = None                   # set when a new conversation was auto-created
+    evidence: list[dict] | None = None         # v6 §1 "show your work": the raw tool payloads this
+                                               # answer was checked against. Never persisted — see
+                                               # orchestrator/model.ask_events.
 
 
 class FeedbackRequest(BaseModel):
@@ -178,7 +182,8 @@ def ask_endpoint(req: AskRequest, request: Request) -> AskResponse:
     return AskResponse(answer=result["answer"], tools_called=result["tools_called"],
                        plan=result.get("plan"), interaction_id=interaction_id,
                        feedback_token=auth.feedback_token(interaction_id),
-                       conversation_id=conv_id if user else None, title=title)
+                       conversation_id=conv_id if user else None, title=title,
+                       evidence=result.get("evidence"))
 
 
 def _sse(obj: dict) -> str:
@@ -224,7 +229,8 @@ def ask_stream_endpoint(req: AskRequest, request: Request) -> StreamingResponse:
                     "tools_called": result["tools_called"], "plan": result.get("plan"),
                     "interaction_id": interaction_id,
                     "feedback_token": auth.feedback_token(interaction_id),
-                    "conversation_id": conv_id if user else None, "title": settled_title})
+                    "conversation_id": conv_id if user else None, "title": settled_title,
+                    "evidence": result.get("evidence")})
 
     return StreamingResponse(events(), media_type="text/event-stream", headers={
         "Cache-Control": "no-cache",
@@ -378,6 +384,85 @@ def mark_alerts_seen(request: Request) -> dict[str, str]:
     return {"status": "ok"}
 
 
+# --------------------------------------------------- user-defined alert rules (v6 §3)
+class AlertRuleRequest(BaseModel):
+    rule_type: str
+    condition: dict = {}
+    symbol: str | None = None
+
+
+@app.get("/alert-rules")
+def list_alert_rules(request: Request) -> dict:
+    """This user's authored alert rules (401 when anonymous)."""
+    user = _require_user(request)
+    return {"rules": alert_rules_db.list_rules(user["email"]),
+            "types": sorted(alert_rules_db.RULE_TYPES)}
+
+
+@app.post("/alert-rules")
+def create_alert_rule(req: AlertRuleRequest, request: Request) -> dict:
+    """Create one alert rule. UI-only — the model never reaches this (see schema.sql §3).
+
+    Creating a rule ingests its symbol so it enters the nightly scan universe, the same
+    fetch-live-then-cache idiom portfolio.upsert_holding follows.
+    """
+    user = _require_user(request)
+    try:
+        rule = alert_rules_db.create_rule(user["email"], req.rule_type, req.condition, req.symbol)
+    except alert_rules_db.InvalidRule as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    # Best-effort: pull the symbol into the scan universe so the rule has data to evaluate against.
+    if rule.get("symbol"):
+        try:
+            from data_pipeline.ingest_prices import ingest_symbol
+            ingest_symbol(rule["symbol"])
+        except Exception:
+            pass
+    _seed_crossing_baseline(rule)
+    return {"status": "ok", "rule": rule}
+
+
+_BASELINE_FIELDS = {"price_cross": ("price", "last_price"),
+                    "rsi_threshold": ("rsi_14", "last_rsi")}
+
+
+def _seed_crossing_baseline(rule: dict) -> None:
+    """Record where the value sits right now, so the rule is armed the moment it is created.
+
+    A crossing rule cannot fire on its first evaluation — it has nothing to compare against
+    (monitor._crossing). Seeding here means the arming happens at creation instead of costing the
+    user the first real crossing. Best-effort: without it the rule just arms on its first nightly
+    run, which is the old behaviour minus the false immediate alert. (BUGS M9.)
+    """
+    field_key = _BASELINE_FIELDS.get(rule.get("rule_type") or "")
+    if not field_key or not rule.get("id") or not rule.get("symbol"):
+        return
+    field, key = field_key
+    try:
+        from data_pipeline.monitor import _latest_scan_row
+        row = _latest_scan_row(rule["symbol"]) or {}
+        if row.get(field) is not None:
+            alert_rules_db.touch(rule["id"], {key: float(row[field])})
+    except Exception:
+        pass
+
+
+@app.delete("/alert-rules/{rule_id}")
+def delete_alert_rule(rule_id: int, request: Request) -> dict[str, str]:
+    """Delete one of this user's rules (scoped by user_id — the id alone is not enough)."""
+    user = _require_user(request)
+    alert_rules_db.delete_rule(user["email"], rule_id)
+    return {"status": "ok"}
+
+
+@app.post("/alert-rules/{rule_id}/reactivate")
+def reactivate_alert_rule(rule_id: int, request: Request) -> dict[str, str]:
+    """Re-arm a rule that already fired (flipped to 'triggered'), so it can fire again."""
+    user = _require_user(request)
+    alert_rules_db.reactivate(user["email"], rule_id)
+    return {"status": "ok"}
+
+
 # --------------------------------------------------------------------------- market ticker
 _INDICES = [("NIFTY 50", "^NSEI"), ("SENSEX", "^BSESN"), ("BANK NIFTY", "^NSEBANK")]
 _ticker_cache: dict[str, object] = {"at": 0.0, "items": []}
@@ -506,10 +591,29 @@ focused=pruned, full=all tools</p>
 </body></html>""")
 
 
+# ------------------------------------------------- /methodology (v6 §1: transparency)
+@app.get("/methodology.json")
+def methodology_json() -> dict:
+    """The honest numbers as JSON — the same payload get_methodology hands the model.
+
+    Public and unauthenticated on purpose: it is a statement about how well this system works,
+    which is precisely the thing a sceptical person should be able to read without signing up.
+    """
+    from orchestrator.methodology import methodology
+
+    return methodology()
+
+
 # --- static frontend (mounted last so it doesn't shadow the API routes above) ----------------
 if WEB_DIR.is_dir():
     @app.get("/")
     def _index() -> FileResponse:
         return FileResponse(WEB_DIR / "index.html")
+
+    # Registered BEFORE the StaticFiles mount below, which is what makes the pretty URL work:
+    # the mount would otherwise only serve it at /methodology.html.
+    @app.get("/methodology")
+    def _methodology_page() -> FileResponse:
+        return FileResponse(WEB_DIR / "methodology.html")
 
     app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")

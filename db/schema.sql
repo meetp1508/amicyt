@@ -10,7 +10,11 @@ create table if not exists instruments (
 );
 -- master-plan-v3 Phase 1: a sector index (e.g. NIFTY_BANK) is just a price series, so it lives
 -- in instruments/price_history like any stock — flagged here so the daily refresh and tools can
--- tell the two apart. 'stock' (default) | 'sector_index'.
+-- tell the two apart. 'stock' (default) | 'sector_index' | 'market_index' | 'mutual_fund' (v6 §4).
+-- is_stock() is an ALLOWLIST, so a new type here is automatically kept out of every stock-facing
+-- path (scan, universe) without touching those callers. A mutual fund's `symbol` is 'MF:<amfi_code>'
+-- (e.g. 'MF:122639') so it can never collide with an NSE ticker or a BSE numeric code, and its NAV
+-- history lives in price_history as `close` — so every cached-close reader values it for free.
 alter table instruments add column if not exists instrument_type text default 'stock';
 
 -- Backs get_price_history (Step 1)
@@ -74,6 +78,37 @@ create table if not exists fundamentals_annual (
 );
 -- Public cache table, same posture as `fundamentals`: no personal data, so no RLS. ~12 rows per
 -- symbol, far under the 1000-row PostgREST cap, so a plain .execute() cannot truncate it.
+
+-- ─── master-plan-v6 · §4: mutual funds ─────────────────────────────────────────────────────
+-- Backs get_fund_overview. The NAV history itself lives in price_history (instrument_type
+-- 'mutual_fund'), so valuation/CAGR reuse the same readers stocks use. This table holds the
+-- fund-specific METADATA + the CAGRs computed from that NAV series. Public cache, no RLS.
+--
+-- expense_ratio is DELIBERATELY nullable and, today, always NULL: AMFI's free NAV feed and the
+-- mfapi.in wrapper on top of it do NOT publish the TER (verified 2026-07-23). Rather than guess it,
+-- the tool reports it in `not_evaluated` — the same honesty rule get_value_score follows for a
+-- criterion it cannot compute. The column stays so a future TER source can fill it without a
+-- migration; a fund screen must NEVER treat a NULL expense_ratio as a pass.
+--
+-- cagr_1y/3y/5y are COMPUTED from the NAV series (pure arithmetic, checkable), not sourced — so
+-- they cost no extra data source, exactly like the value screen derives Graham from the P&L page.
+create table if not exists fund_details (
+  id bigserial primary key,
+  instrument_id int references instruments(id),
+  amfi_code text unique,                       -- AMFI scheme code, e.g. '122639'
+  scheme_name text,                            -- full name incl. plan/option, e.g. '... - Direct Plan - Growth'
+  fund_house text,                             -- e.g. 'PPFAS Mutual Fund'
+  category text,                               -- scheme_category, e.g. 'Equity Scheme - Flexi Cap Fund'
+  scheme_type text,                            -- e.g. 'Open Ended Schemes'
+  plan text,                                   -- 'Direct' | 'Regular' | null
+  option text,                                 -- 'Growth' | 'IDCW' | null
+  isin text,
+  expense_ratio numeric,                       -- NULL — not published by the free feed (see note)
+  cagr_1y numeric, cagr_3y numeric, cagr_5y numeric,   -- % annualised, computed from NAV history
+  nav_as_of date,                              -- the session the latest NAV belongs to
+  fetched_at timestamptz default now(),        -- powers the freshness check
+  unique(instrument_id)
+);
 
 -- Backs search_news (Step 3). pgvector for on-the-fly embeddings.
 -- embedding is 768-dim to match gemini-embedding-001 (output_dimensionality=768).
@@ -252,6 +287,44 @@ create table if not exists alerts (
 );
 create index if not exists alerts_user_idx on alerts(user_id, created_at desc);
 alter table alerts enable row level security;  -- no policies => service-role key only.
+
+-- ─── master-plan-v6 · §3: USER-DEFINED alert rules ─────────────────────────────────────────
+-- The table above (`alerts`) is the NOTIFICATION FEED — rows the monitor GENERATES. This table is
+-- the other half: CONDITIONS the user sets ("tell me if RELIANCE crosses ₹3000"). They are two
+-- different objects and must not be merged: one is produced by the system, one is authored by the
+-- user. The monitor reads active rules from here and, when one trips, writes a row into `alerts`
+-- via db.alerts.create_alert — so the bell, the unseen badge and the email digest all light up
+-- with zero changes to that side.
+--
+-- Every rule is a FACT crossing a threshold — a price level, an RSI band, a volume multiple, a
+-- change in the Graham pass count, a concentration limit. NONE reference a prediction band,
+-- direction, or rank_score: "the AI thinks it's going up" is deliberately NOT a rule this system
+-- can hold (CLAUDE.md hard-rule #3, no manufactured lean). PERSONAL DATA: RLS on, service-role only.
+--
+-- Rules are created ONLY through the authenticated UI (/alert-rules), never by the model — a
+-- model-writable, per-user table is precisely the prompt-injection surface USER_SCOPED_TOOLS
+-- exists to close.
+create table if not exists alert_rules (
+  id bigserial primary key,
+  user_id text not null,              -- login email (matches portfolio.user_id / alerts.user_id)
+  symbol text,                        -- canonical NSE ticker; NULL for a portfolio-level rule
+  rule_type text not null,            -- 'price_cross' | 'rsi_threshold' | 'volume_anomaly'
+                                      -- | 'value_screen_change' | 'portfolio_concentration'
+  condition jsonb not null,           -- e.g. {"direction":"above","level":3000}
+  state jsonb,                        -- change-detection memory (e.g. {"last_passed":3}); nullable
+  status text default 'active',       -- 'active' | 'triggered' | 'dismissed'
+  created_at timestamptz default now(),
+  triggered_at timestamptz,           -- when it last fired (status flips to 'triggered')
+  last_checked_at timestamptz         -- when the monitor last evaluated it (observability)
+);
+create index if not exists alert_rules_user_idx on alert_rules(user_id, status);
+alter table alert_rules enable row level security;  -- no policies => service-role key only.
+
+-- master-plan-v6 §3: latest-session volume vs its own 20-day average, so the monitor can evaluate a
+-- 'volume_anomaly' rule without recomputing anything. scan_one already produces this
+-- (indicators.volume.ratio_to_avg); run_scan.py now persists it. Nullable — a too-new symbol has no
+-- 20-day average, and an un-migrated DB simply reads it as absent.
+alter table market_scan add column if not exists volume_ratio numeric;
 
 -- Accounts (Tailwind frontend). PERSONAL DATA: RLS on + deny anon; reached ONLY via the
 -- service-role key. password_hash is pbkdf2_sha256 (see db/users.py).

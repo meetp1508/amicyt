@@ -114,3 +114,46 @@ def test_a_missing_vix_never_takes_a_prediction_down(monkeypatch):
     infer._cache["vix"] = {}
 
     assert infer._vix_regime() is None
+
+
+def test_the_sector_pe_uses_the_allowlist_not_a_denylist(monkeypatch):
+    """BUGS L10: _sector_median_pe was the last read left asking `instrument_type != 'sector_index'`.
+
+    Harmless only by accident — indices and funds carry a NULL sector, so the `.eq("sector", …)`
+    excluded them anyway. One tagged row of a new instrument_type would have quietly joined the
+    sector's P/E constituents, which is exactly how India VIX once became a "stock". Ask what a
+    row IS.
+    """
+    from orchestrator import tools
+
+    rows = [{"id": 1, "instrument_type": "stock"},
+            {"id": 2, "instrument_type": "stock"},
+            {"id": 3, "instrument_type": "stock"},
+            {"id": 4, "instrument_type": "market_index"},    # must never be a constituent
+            {"id": 5, "instrument_type": "mutual_fund"},     # nor this
+            {"id": 6, "instrument_type": "sector_index"}]
+    seen = {}
+
+    class _FakeSB:
+        def table(self, name):
+            self._t = name
+            return self
+
+        def select(self, *_a, **_k): return self
+        def eq(self, *_a): return self
+
+        def in_(self, _col, ids):
+            seen["ids"] = list(ids)
+            return self
+
+        def order(self, *_a, **_k): return self
+
+        def execute(self):
+            data = rows if self._t == "instruments" else [
+                {"instrument_id": i, "pe_ratio": 20.0 + i, "fetched_at": "2026-07-01"}
+                for i in seen.get("ids", [])]
+            return type("R", (), {"data": data})()
+
+    out = tools._sector_median_pe(_FakeSB(), "IT")
+    assert seen["ids"] == [1, 2, 3], "only tradable companies may be sector constituents"
+    assert out["constituents_with_pe"] == 3

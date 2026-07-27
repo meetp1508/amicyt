@@ -15,6 +15,7 @@ after it works standalone.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any
 
 from google.genai import types
@@ -22,8 +23,10 @@ from google.genai import types
 from data_pipeline.ingest_prices import ingest_symbol
 from data_pipeline.market_calendar import last_completed_session
 from data_pipeline.quotes import cross_check_close, live_quote
-from data_pipeline.resolve import ambiguous_matches, resolve_symbol, retired_ticker
-from db.client import get_instrument_id, get_supabase
+from data_pipeline.resolve import (
+    ambiguous_matches, company_name, resolve_symbol, retired_ticker,
+)
+from db.client import get_instrument_id, get_supabase, is_stock
 
 RECENT_CANDLES = 20   # how many recent daily candles to hand the LLM
 WINDOW_52W = 260      # ~52 weeks of trading days for the high/low window
@@ -634,9 +637,13 @@ def _sector_median_pe(sb, sector: str) -> dict:
     (datacenter-blocked) index-level P/E. Latest fundamentals row per instrument; needs >=3."""
     import statistics
 
-    inst = (sb.table("instruments").select("id")
-            .eq("sector", sector).neq("instrument_type", "sector_index").execute().data or [])
-    ids = [r["id"] for r in inst]
+    # is_stock() is an ALLOWLIST. This read used to ask `!= 'sector_index'` — the denylist CLAUDE.md
+    # records as recurring, and the last one left in the repo. Harmless only by accident (indices
+    # and funds carry a NULL sector, so the .eq() above excluded them anyway); one tagged row of a
+    # new instrument_type would have quietly joined the sector's P/E constituents. (BUGS L10.)
+    inst = (sb.table("instruments").select("id,instrument_type")
+            .eq("sector", sector).execute().data or [])
+    ids = [r["id"] for r in inst if is_stock(r)]
     if not ids:
         return {"constituents_with_pe": 0}
     fr = (sb.table("fundamentals").select("instrument_id,pe_ratio,fetched_at")
@@ -807,22 +814,27 @@ def _holding_prices(sb, symbols: list[str]) -> dict[str, dict[str, Any]]:
     """
     if not symbols:
         return {}
-    rows = (sb.table("instruments").select("id,symbol,sector")
+    rows = (sb.table("instruments").select("id,symbol,sector,instrument_type")
             .in_("symbol", symbols).execute().data or [])
 
     # A holding the user has never ASKED about has no instruments row: upsert_holding resolves the
     # symbol but doesn't fetch its prices. Without this, a brand-new user's entire portfolio came
     # back "no cached price" — the tool technically worked and told them nothing. Ingest the
     # stragglers on demand (the same fetch-live-then-cache rule as every other tool), bounded by
-    # MAX_HOLDINGS so one question can never trigger an unbounded crawl.
+    # MAX_HOLDINGS so one question can never trigger an unbounded crawl. A FUND (symbol 'MF:<code>')
+    # is ingested via the NAV fetcher, NOT yfinance — ingest_symbol would 404 on a scheme code.
     known = {r["symbol"] for r in rows}
     for symbol in [s for s in symbols if s not in known]:
         try:
-            ingest_symbol(symbol)
+            if symbol.upper().startswith("MF:"):
+                from data_pipeline.ingest_funds import ingest_fund
+                ingest_fund(symbol)
+            else:
+                ingest_symbol(symbol)
         except Exception:
             continue                 # a delisted/bogus holding must not sink the whole overview
     if len(known) < len(symbols):
-        rows = (sb.table("instruments").select("id,symbol,sector")
+        rows = (sb.table("instruments").select("id,symbol,sector,instrument_type")
                 .in_("symbol", symbols).execute().data or [])
 
     by_id = {r["id"]: r for r in rows}
@@ -849,7 +861,8 @@ def _holding_prices(sb, symbols: list[str]) -> dict[str, dict[str, Any]]:
         hit = latest.get(iid)
         if hit:
             out[row["symbol"]] = {"price": float(hit["close"]), "as_of": hit["date"],
-                                  "sector": row.get("sector")}
+                                  "sector": row.get("sector"),
+                                  "instrument_type": row.get("instrument_type") or "stock"}
     return out
 
 
@@ -880,7 +893,8 @@ def get_portfolio_overview(user_id: str | None = None) -> dict[str, Any]:
     holdings = holdings[:MAX_HOLDINGS]
     prices = _holding_prices(get_supabase(), [h["symbol"] for h in holdings])
 
-    priced: list[dict[str, Any]] = []
+    priced: list[dict[str, Any]] = []       # STOCKS only — these drive the HHI / sector exposure
+    funds: list[dict[str, Any]] = []        # v6 §4: valued, but a diversified fund is not one bet
     incomplete: list[dict[str, Any]] = []
     for h in holdings:
         symbol = h["symbol"]
@@ -895,7 +909,7 @@ def get_portfolio_overview(user_id: str | None = None) -> dict[str, Any]:
             continue
         qty, cost = float(qty), float(cost)
         value, invested = qty * quote["price"], qty * cost
-        priced.append({
+        entry = {
             "symbol": symbol,
             "quantity": qty,
             "avg_buy_price": round(cost, 2),
@@ -906,41 +920,38 @@ def get_portfolio_overview(user_id: str | None = None) -> dict[str, Any]:
             "market_value": round(value, 2),
             "unrealized_pnl": round(value - invested, 2),
             "unrealized_pnl_pct": round((value / invested - 1) * 100, 2) if invested else None,
-        })
+        }
+        # A mutual fund is itself a diversified basket — folding it into the single-stock HHI would
+        # score a well-diversified fund as one concentrated position, the OPPOSITE of the truth. So
+        # funds are valued into the P&L totals but held out of the concentration maths, and the
+        # payload says so rather than leaving the user to assume it was included.
+        if (quote.get("instrument_type") == "mutual_fund"
+                or symbol.upper().startswith("MF:")):
+            entry["price"] = None                      # a fund is priced by NAV, not a "price"
+            entry["nav"] = round(quote["price"], 2)
+            funds.append(entry)
+        else:
+            priced.append(entry)
 
-    total_value = sum(h["market_value"] for h in priced)
-    total_invested = sum(h["invested"] for h in priced)
-    # `not priced` covers the normal empty case; `total_value <= 0` covers the pathological one (a
-    # zero/garbage cached close), which would otherwise divide by zero computing weights below.
-    if not priced or total_value <= 0:
-        return {"holdings_count": len(holdings), "unvaluable": incomplete + priced,
+    stock_total = sum(h["market_value"] for h in priced)
+    fund_total = sum(f["market_value"] for f in funds)
+    total_value = stock_total + fund_total
+    total_invested = sum(h["invested"] for h in priced) + sum(f["invested"] for f in funds)
+    # Nothing valued at all (no cached price anywhere, or a zero/garbage close) — say so, don't
+    # divide by zero. A book of only funds is NOT this case: it's valued, just with no stock HHI.
+    if total_value <= 0:
+        return {"holdings_count": len(holdings), "unvaluable": incomplete + priced + funds,
                 "note": ("None of this user's holdings could be valued (no cached price, or no "
                          "quantity/average cost saved). Say exactly that — do not estimate.")}
-    for h in priced:
+
+    # Each holding's share of the WHOLE book (stocks + funds), for the P&L view.
+    for h in priced + funds:
         h["weight_pct"] = round(h["market_value"] / total_value * 100, 2)
     priced.sort(key=lambda h: h["weight_pct"], reverse=True)
+    funds.sort(key=lambda f: f["weight_pct"], reverse=True)
 
-    # Sector exposure: the whole point of the tool — overlapping bets a per-stock view can't see.
-    buckets: dict[str, dict[str, Any]] = {}
-    for h in priced:
-        key = h["sector"] or "Untagged"
-        b = buckets.setdefault(key, {"sector": key, "market_value": 0.0, "symbols": []})
-        b["market_value"] += h["market_value"]
-        b["symbols"].append(h["symbol"])
-    exposure = sorted(buckets.values(), key=lambda b: b["market_value"], reverse=True)
-    for b in exposure:
-        b["weight_pct"] = round(b["market_value"] / total_value * 100, 2)
-        b["market_value"] = round(b["market_value"], 2)
-        b["holdings"] = len(b["symbols"])
-
-    weights = [h["weight_pct"] / 100 for h in priced]
-    hhi = round(sum(w * w for w in weights) * 10000)     # 0-10000; 10000 = a single stock
-    overlaps = [f"{b['holdings']} of {len(priced)} holdings are {b['sector']} "
-                f"({b['weight_pct']}% of value)"
-                for b in exposure if b["holdings"] >= 2 and b["sector"] != "Untagged"]
-
-    return {
-        "holdings_count": len(priced),
+    out: dict[str, Any] = {
+        "holdings_count": len(priced) + len(funds),
         "holdings": priced,
         "totals": {
             "invested": round(total_invested, 2),
@@ -949,25 +960,782 @@ def get_portfolio_overview(user_id: str | None = None) -> dict[str, Any]:
             "unrealized_pnl_pct": (round((total_value / total_invested - 1) * 100, 2)
                                    if total_invested else None),
         },
-        "sector_exposure": exposure,
-        "concentration": {
-            "top_holding": priced[0]["symbol"],
-            "top_holding_pct": priced[0]["weight_pct"],
-            "top3_pct": round(sum(h["weight_pct"] for h in priced[:3]), 2),
-            "hhi": hhi,
-            # Standard HHI reading, stated so the model doesn't have to invent a threshold.
-            "reading": ("concentrated" if hhi >= 2500 else
-                        "moderately concentrated" if hhi >= 1500 else "reasonably spread"),
-        },
-        # value-investing.md Tier 3: the same book measured against Graham's rules, with the REASON
-        # it falls short. `concentration` above says how spread the book is; this says what to do.
-        "diversification": _diversification(priced, exposure),
-        "overlapping_sector_bets": overlaps,
         "unvaluable": incomplete,          # never silently dropped — they'd skew every weight
         "note": ("Portfolio view from the user's SAVED holdings, valued at the latest cached "
-                 "closes (each dated in `price_as_of`) — not live prices. HHI is a 0-10000 "
-                 "concentration score. Analysis only, not advice."),
+                 "closes/NAVs (each dated in `price_as_of`) — not live prices. HHI is a 0-10000 "
+                 "concentration score over DIRECTLY-HELD STOCKS only. Analysis only, not advice."),
     }
+
+    # Funds (v6 §4): valued into the totals, reported separately, and DELIBERATELY excluded from the
+    # single-stock concentration maths below — a diversified fund is not one concentrated bet.
+    if funds:
+        out["funds"] = funds
+        out["funds_note"] = (
+            f"{len(funds)} mutual-fund holding(s), {round(fund_total / total_value * 100, 1)}% of "
+            "the book, are valued at their latest NAV but held OUT of the stock concentration/HHI "
+            "below — each fund is itself a diversified basket. Overlap between a fund's underlying "
+            "holdings and a directly-held stock is NOT checked here (that data isn't in the free "
+            "feed) — say so rather than implying the book has no overlap.")
+
+    # Stock concentration — only over the directly-held STOCKS, weighted within the stock sleeve so
+    # the HHI answers "how concentrated are your single-stock bets?" without funds diluting it.
+    if priced and stock_total > 0:
+        for h in priced:
+            h["stock_weight_pct"] = round(h["market_value"] / stock_total * 100, 2)
+        buckets: dict[str, dict[str, Any]] = {}
+        for h in priced:
+            key = h["sector"] or "Untagged"
+            b = buckets.setdefault(key, {"sector": key, "market_value": 0.0, "symbols": []})
+            b["market_value"] += h["market_value"]
+            b["symbols"].append(h["symbol"])
+        exposure = sorted(buckets.values(), key=lambda b: b["market_value"], reverse=True)
+        for b in exposure:
+            b["weight_pct"] = round(b["market_value"] / stock_total * 100, 2)
+            b["market_value"] = round(b["market_value"], 2)
+            b["holdings"] = len(b["symbols"])
+
+        weights = [h["stock_weight_pct"] / 100 for h in priced]
+        hhi = round(sum(w * w for w in weights) * 10000)     # 0-10000; 10000 = a single stock
+        overlaps = [f"{b['holdings']} of {len(priced)} stocks are {b['sector']} "
+                    f"({b['weight_pct']}% of the stock sleeve)"
+                    for b in exposure if b["holdings"] >= 2 and b["sector"] != "Untagged"]
+        # _diversification reads h["weight_pct"]; over the stock sleeve it must see stock weights.
+        stock_view = [{**h, "weight_pct": h["stock_weight_pct"]} for h in priced]
+        out["sector_exposure"] = exposure
+        out["concentration"] = {
+            "basis": "directly-held stocks only (funds excluded)",
+            "top_holding": priced[0]["symbol"],
+            "top_holding_pct": priced[0]["stock_weight_pct"],
+            "top3_pct": round(sum(h["stock_weight_pct"] for h in priced[:3]), 2),
+            "hhi": hhi,
+            "reading": ("concentrated" if hhi >= 2500 else
+                        "moderately concentrated" if hhi >= 1500 else "reasonably spread"),
+        }
+        out["diversification"] = _diversification(stock_view, exposure)
+        out["overlapping_sector_bets"] = overlaps
+    return out
+
+
+# --- fund returns over ANY horizon / date range (BUGS M15) ------------------
+# fund_details precomputes 1y/3y/5y CAGR only. To answer "10-year return", "return since 2019", or
+# "since inception", we compute the CAGR on demand from the NAV series cached in price_history —
+# with TWO targeted point reads (the NAV nearest each endpoint), NOT a full-series load (Supabase
+# silently truncates >1000 rows and 20y of NAV is ~5000). If the cached window is too shallow for
+# the horizon, the fund is re-fetched once at full depth (ingest_fund force=True) and retried.
+_INCEPTION_WORDS = frozenset({"inception", "since inception", "since_inception", "sinceinception",
+                              "max", "all", "lifetime", "launch", "start", "everything"})
+_HORIZON_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(y|yr|yrs|year|years|m|mo|month|months)\s*$", re.I)
+
+
+def _horizon_years(horizon: str) -> float | None:
+    """'10y' / '7 years' / '6m' → float years. None if it isn't a plain duration."""
+    m = _HORIZON_RE.match(horizon or "")
+    if not m:
+        return None
+    val = float(m.group(1))
+    return val / 12 if m.group(2).lower().startswith("m") else val
+
+
+def _years_label(years: float) -> str:
+    if years >= 1 and float(years).is_integer():
+        return f"{int(years)}-year"
+    if years >= 1:
+        return f"{round(years, 1)}-year"
+    return f"{int(round(years * 12))}-month"
+
+
+def _nav_near(sb, instrument_id: int, date_iso: str | None = None,
+              earliest: bool = False) -> tuple[float | None, str | None]:
+    """The cached NAV nearest an endpoint: the earliest, the latest, or the one on-or-before a date."""
+    q = sb.table("price_history").select("date,close").eq("instrument_id", instrument_id)
+    if earliest:
+        q = q.order("date", desc=False).limit(1)
+    else:
+        if date_iso is not None:
+            q = q.lte("date", date_iso)
+        q = q.order("date", desc=True).limit(1)
+    try:
+        rows = q.execute().data or []
+    except Exception:
+        return None, None
+    if not rows or rows[0].get("close") in (None, 0):
+        return None, None
+    return float(rows[0]["close"]), rows[0]["date"]
+
+
+def _annualise(from_nav: float, to_nav: float, span_years: float) -> float | None:
+    """CAGR over the span, as a percent. A sub-year span is a SIMPLE (not annualised) return."""
+    if from_nav <= 0 or span_years <= 0:
+        return None
+    if span_years < 1.0:
+        return round((to_nav / from_nav - 1) * 100, 2)
+    return round(((to_nav / from_nav) ** (1 / span_years) - 1) * 100, 2)
+
+
+def _fund_return(sb, instrument_id: int, code: str, *, horizon: str | None = None,
+                 start: str | None = None, end: str | None = None) -> dict[str, Any] | None:
+    """A fund's return over `horizon` ('10y'/'since inception') or an explicit `start`..`end` range.
+
+    Computed live from the cached NAV series — no new data source, checkable. Returns None if nothing
+    was asked; otherwise a dict that is honest about what it could and could NOT compute (a fund
+    younger than the horizon returns `available: False` with the real reason, never a guessed number).
+    """
+    years: float | None = None
+    inception = False
+    if start or end:
+        label = f"{start or 'inception'} → {end or 'latest'}"
+    elif horizon:
+        h = horizon.strip().lower()
+        if h in _INCEPTION_WORDS:
+            inception, label = True, "since inception"
+        else:
+            years = _horizon_years(horizon)
+            if years is None:
+                return {"requested": horizon, "available": False,
+                        "reason": f"couldn't read '{horizon}' as a duration (try e.g. '10y')"}
+            label = _years_label(years)
+    else:
+        return None
+
+    to_nav, to_date = _nav_near(sb, instrument_id, end)
+    if to_nav is None:
+        return {"requested": label, "available": False, "reason": "no NAV data cached for this fund"}
+    to_d = dt.date.fromisoformat(to_date)
+
+    def _from(target_iso: str | None, earliest: bool):
+        f_nav, f_date = _nav_near(sb, instrument_id, target_iso, earliest=earliest)
+        # If the cached window starts AFTER the target, the fund may simply have deeper history we
+        # haven't pulled (it was cached under the old 6y cap) — deepen once and retry.
+        if not earliest and target_iso is not None:
+            e_nav, e_date = _nav_near(sb, instrument_id, earliest=True)
+            if e_date and e_date > target_iso:
+                try:
+                    from data_pipeline.ingest_funds import ingest_fund
+                    ingest_fund(code, force=True)
+                except Exception:
+                    pass
+                f_nav, f_date = _nav_near(sb, instrument_id, target_iso, earliest=False)
+        return f_nav, f_date
+
+    if inception:
+        from_nav, from_date = _nav_near(sb, instrument_id, earliest=True)
+    elif start:
+        from_nav, from_date = _from(start, earliest=False)
+    else:
+        target = (to_d - dt.timedelta(days=round(years * 365.25))).isoformat()
+        from_nav, from_date = _from(target, earliest=False)
+
+    if from_nav is None:
+        return {"requested": label, "available": False,
+                "reason": "the fund's NAV history doesn't reach back that far"}
+    from_d = dt.date.fromisoformat(from_date)
+    span = (to_d - from_d).days / 365.25
+    if years is not None and span < years * 0.9:
+        return {"requested": label, "available": False,
+                "reason": f"the fund is only ~{round(span, 1)} years old — no {label} return yet"}
+
+    return {"requested": label, "available": True,
+            "return_pct": _annualise(from_nav, to_nav, span),
+            "annualised": span >= 1.0,
+            "from_date": from_date, "to_date": to_date,
+            "from_nav": round(from_nav, 4), "to_nav": round(to_nav, 4),
+            "span_years": round(span, 2)}
+
+
+# --- master-plan-v6 §4: mutual funds ----------------------------------------
+def _fund_category_peers(sb, category: str | None, exclude_id: int) -> dict[str, Any]:
+    """Median 3y/5y CAGR across OTHER cached funds in the same category. {} if <3 known.
+
+    The fund analogue of `_sector_median_pe`: a fund's return is only high or low against its
+    category (a debt fund and a small-cap fund are not comparable). Reads the cache only — no
+    fetch — so it costs nothing and simply improves as more funds get cached.
+    """
+    if not category:
+        return {}
+    try:
+        rows = (sb.table("fund_details").select("cagr_3y,cagr_5y,instrument_id")
+                .eq("category", category).execute().data or [])
+    except Exception:
+        return {}
+    peers = [r for r in rows if r.get("instrument_id") != exclude_id]
+    if len(peers) < 3:
+        return {}
+
+    def _median(key: str) -> float | None:
+        vals = sorted(float(r[key]) for r in peers if r.get(key) is not None)
+        if not vals:
+            return None
+        mid = len(vals) // 2
+        return round((vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2), 2)
+
+    return {"peer_count": len(peers),
+            "category_median_cagr_3y": _median("cagr_3y"),
+            "category_median_cagr_5y": _median("cagr_5y")}
+
+
+def _fund_screen(fd: dict, peers: dict) -> dict[str, Any]:
+    """A small, HONEST fund screen — NOT Graham's (funds have no P/E in that sense; v6 §4).
+
+    Deliberately modest, and the honesty guards ARE the feature, exactly as in get_value_score:
+      - expense_ratio is ALWAYS un-evaluated — the free feed doesn't publish it, and a missing
+        input must never read as a pass;
+      - a CAGR-vs-category comparison only when ≥3 peers are cached, else un-evaluated;
+      - no criterion is invented, and nothing forward-looking is claimed.
+    """
+    checks: dict[str, Any] = {}
+    not_evaluated: list[dict[str, str]] = []
+
+    not_evaluated.append({"criterion": "expense_ratio",
+                          "reason": ("not published by AMFI's free NAV feed — a lower expense ratio "
+                                     "raises long-run returns, but we cannot verify it here, so it "
+                                     "is not scored (never assumed good or bad)")})
+
+    med3 = peers.get("category_median_cagr_3y")
+    if med3 is not None and fd.get("cagr_3y") is not None:
+        beats = float(fd["cagr_3y"]) >= med3
+        checks["cagr_3y_vs_category"] = {
+            "pass": beats,
+            "fund_cagr_3y": fd["cagr_3y"], "category_median_cagr_3y": med3,
+            "note": (f"3-year CAGR {'beats' if beats else 'trails'} the median of "
+                     f"{peers.get('peer_count')} cached {fd.get('category')} peers"),
+        }
+    else:
+        not_evaluated.append({"criterion": "cagr_vs_category",
+                              "reason": "fewer than 3 same-category funds cached yet, or no 3y CAGR"})
+
+    passed = sum(1 for c in checks.values() if c.get("pass"))
+    return {"checks": checks, "passed": passed, "evaluated": len(checks),
+            "not_evaluated": not_evaluated,
+            "score": (f"passes {passed} of {len(checks)} evaluated check(s)"
+                      if checks else "no checks could be evaluated yet"),
+            "note": ("Funds are screened on cost and category-relative return, NOT Graham's "
+                     "defensive criteria (those are for individual stocks). This bar is modest by "
+                     "design; a missing input is never counted as a pass.")}
+
+
+def get_fund_overview(scheme: str, horizon: str | None = None,
+                      start: str | None = None, end: str | None = None) -> dict[str, Any]:
+    """NAV, category, CAGRs and a small screen for an Indian mutual fund (master-plan-v6 §4).
+
+    `scheme` may be a fund NAME or an AMFI scheme code. Every name runs through resolve_fund FIRST,
+    which — like resolve.py for stocks — REFUSES rather than guesses when the name spans several
+    different funds (it returns the candidates to ask about). Where several PLANS of one fund match
+    (Direct/Regular × Growth/IDCW), it resolves to the Direct-Growth default and names the plan, so
+    a Regular-plan holder is told which plan the figures are for rather than silently misinformed.
+
+    `horizon` (e.g. '10y', '7y', 'since inception') or an explicit `start`..`end` date range
+    (ISO 'YYYY-MM-DD') asks for a return over ANY span, computed live from the cached NAV — beyond the
+    fixed 1y/3y/5y CAGRs (BUGS M15). It's returned as `requested_return`, honest when the fund is too
+    young for the span (available:false, never a guess).
+
+    Facts + a modest screen only — never a forecast. CAGRs are computed from the NAV history (pure
+    arithmetic); the expense ratio is reported as un-evaluated because the free feed omits it.
+    """
+    from data_pipeline import resolve_fund as rf
+    from data_pipeline.ingest_funds import ingest_fund
+
+    resolved = rf.resolve_fund(scheme)
+    if resolved is None:
+        return {"query": scheme, "error": "no mutual fund found matching that name",
+                "next_step": ("Ask the user to check the fund name or give the AMFI scheme code. "
+                              "Note some funds were renamed (e.g. 'SBI Blue Chip' is now 'SBI Large "
+                              "Cap Fund').")}
+    if resolved.get("ambiguous"):
+        return {"query": scheme,
+                "error": f"'{scheme}' matches several different funds — do NOT pick one",
+                "candidates": resolved["candidates"],
+                "next_step": ("List these funds and ask which one they mean, then call this tool "
+                              "again with that exact scheme name or its AMFI code.")}
+
+    code = resolved["amfi_code"]
+    instrument_id = ingest_fund(code)
+    if instrument_id is None:
+        return {"query": scheme, "amfi_code": code,
+                "error": "could not fetch NAV data for that scheme right now",
+                "next_step": "Tell the user the fund data is temporarily unavailable; try again."}
+
+    sb = get_supabase()
+    try:
+        fd_rows = (sb.table("fund_details").select("*")
+                   .eq("instrument_id", instrument_id).limit(1).execute().data or [])
+    except Exception:
+        fd_rows = []
+    fd = fd_rows[0] if fd_rows else {}
+
+    # Latest NAV from price_history (the same read a stock's latest close uses).
+    nav, nav_as_of = _latest_close(sb, instrument_id, rf.symbol_for_code(code))
+
+    peers = _fund_category_peers(sb, fd.get("category"), instrument_id)
+    out = {
+        "scheme_code": code,
+        "scheme_name": fd.get("scheme_name") or resolved.get("scheme_name"),
+        "fund_house": fd.get("fund_house"),
+        "category": fd.get("category"),
+        "scheme_type": fd.get("scheme_type"),
+        "plan": fd.get("plan") or resolved.get("plan"),
+        "option": fd.get("option") or resolved.get("option"),
+        "nav": nav,
+        "nav_as_of": nav_as_of or fd.get("nav_as_of"),
+        "cagr_1y_pct": fd.get("cagr_1y"),
+        "cagr_3y_pct": fd.get("cagr_3y"),
+        "cagr_5y_pct": fd.get("cagr_5y"),
+        "expense_ratio_pct": None,           # not published — see screen.not_evaluated
+        "category_peers": peers or None,
+        "screen": _fund_screen(fd, peers),
+        "source": "AMFI / mfapi.in",
+        "currency": "INR",
+        "note": ("Fund facts + a modest screen — NO forecast. CAGRs are annualised returns computed "
+                 "from the NAV history, not a prediction of future returns; past performance does "
+                 "not guarantee them. The expense ratio is not in the free feed, so it is reported "
+                 "as unknown, never guessed. Say plainly it is a real risk to returns we couldn't "
+                 "verify here."),
+    }
+    if resolved.get("plan_note"):
+        out["plan_note"] = resolved["plan_note"]
+    if resolved.get("alternatives"):
+        out["other_plans"] = resolved["alternatives"]
+
+    # A specific span the user asked for (BUGS M15) — computed on demand from the NAV history.
+    requested = _fund_return(sb, instrument_id, code, horizon=horizon, start=start, end=end)
+    if requested is not None:
+        out["requested_return"] = requested
+        if requested.get("available") and requested.get("annualised"):
+            out["requested_return"]["note"] = ("annualised (CAGR) return over the requested span, "
+                                               "computed from the NAV series — past performance, not "
+                                               "a forecast")
+    return out
+
+
+# --- fund SUGGESTION (BUGS M14) ---------------------------------------------
+# get_fund_overview answers "how is THIS fund doing?"; it cannot answer "which fund should I invest
+# in?" because there is no way to ENUMERATE funds — and the model must never invent scheme names.
+# suggest_funds fills that gap from a small CURATED universe (data_pipeline/fund_universe.py): real,
+# established funds per category, resolved+priced through the SAME cache-first path as a named fund,
+# ordered by PAST 5y CAGR, and framed as a shortlist to RESEARCH — never a ranking of what to buy.
+MAX_SUGGEST_FUNDS = 10        # bound the display; the curated pool is small either way
+DEFAULT_SUGGEST_FUNDS = 5
+
+
+def _fund_card(scheme: str, horizon: str | None = None) -> dict[str, Any] | None:
+    """Compact facts for ONE curated fund (name, category, plan, NAV, CAGRs), or None.
+
+    Reuses resolve_fund + ingest_fund + fund_details exactly like get_fund_overview, but WITHOUT the
+    per-fund screen/category-peer reads — a suggestion list needs the facts, not a verdict per name.
+    Returns None (skip, never guess) when a curated name has gone AMBIGUOUS or its NAV can't be
+    fetched: the curated list is a candidate pool, not an assertion that every entry still resolves.
+
+    `horizon` (e.g. '10y', 'since inception') additionally computes that span's return on the card so
+    a ranking can order by ANY horizon, not only the precomputed 1y/3y/5y (BUGS M15).
+    """
+    from data_pipeline import resolve_fund as rf
+    from data_pipeline.ingest_funds import ingest_fund
+
+    resolved = rf.resolve_fund(scheme)
+    if not resolved or resolved.get("ambiguous"):
+        return None
+    code = resolved["amfi_code"]
+    instrument_id = ingest_fund(code)
+    if instrument_id is None:
+        return None
+
+    sb = get_supabase()
+    try:
+        fd_rows = (sb.table("fund_details").select("*")
+                   .eq("instrument_id", instrument_id).limit(1).execute().data or [])
+    except Exception:
+        fd_rows = []
+    fd = fd_rows[0] if fd_rows else {}
+    nav, nav_as_of = _latest_close(sb, instrument_id, rf.symbol_for_code(code))
+    card = {
+        "scheme_code": code,
+        "scheme_name": fd.get("scheme_name") or resolved.get("scheme_name"),
+        "fund_house": fd.get("fund_house"),
+        "category": fd.get("category"),
+        "plan": fd.get("plan") or resolved.get("plan"),
+        "option": fd.get("option") or resolved.get("option"),
+        "nav": nav,
+        "nav_as_of": nav_as_of or fd.get("nav_as_of"),
+        "cagr_1y_pct": fd.get("cagr_1y"),
+        "cagr_3y_pct": fd.get("cagr_3y"),
+        "cagr_5y_pct": fd.get("cagr_5y"),
+        "expense_ratio_pct": None,        # not in the free feed — reported unknown, never guessed
+    }
+    if horizon:
+        r = _fund_return(sb, instrument_id, code, horizon=horizon)
+        card["horizon"] = (r or {}).get("requested", horizon)
+        card["horizon_return_pct"] = r.get("return_pct") if r and r.get("available") else None
+    return card
+
+
+def _rank_return(card: dict[str, Any]) -> tuple[int, float]:
+    """(tier, value) a fund is ranked on. The PRIMARY figure is the requested-horizon return if one
+    was computed, else the 5y CAGR. A fund that HAS it is tier 1; a fund missing it is tier 0 and
+    sorts LAST no matter how high a shorter-horizon number it carries — a fund too young for the span
+    is never given a fabricated figure that lets it leapfrog (the 'refuse to annualise too-short a
+    series' honesty from ingest_funds._cagr). 3y is only a within-the-last-tier tiebreak."""
+    primary = card.get("horizon_return_pct") if "horizon_return_pct" in card else card.get("cagr_5y_pct")
+    if primary is not None:
+        return (1, float(primary))
+    for k in ("cagr_5y_pct", "cagr_3y_pct"):
+        if card.get(k) is not None:
+            return (0, float(card[k]))
+    return (0, float("-inf"))
+
+
+def _sort_by_return(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Descending by (tier, value); Python's stable sort keeps seed order within a tie."""
+    return sorted(cards, key=_rank_return, reverse=True)
+
+
+def _returns_disclaimer(horizon_label: str) -> str:
+    return (
+        f"These are REAL, established funds, shown in order of their PAST {horizon_label} return "
+        "(annualised, computed from NAV history). This is a CURATED set of well-known funds — NOT the "
+        "whole ~1,000-fund market, which a free feed can't rank — so read it as 'strong past "
+        "performers among established funds', not 'the top funds in India'. Past performance does NOT "
+        "predict future returns, higher past return usually means higher risk, and this is NOT advice "
+        "to buy any of them. Figures are the Direct-Growth plan; the expense ratio is not in the free "
+        "feed, so it is UNKNOWN for every fund — a real, unverified cost to returns. For a full look at "
+        "any one, call get_fund_overview on it."
+    )
+
+_PORTFOLIO_DISCLAIMER = (
+    "These are REAL, established funds in this category, shown in order of their PAST 5-year "
+    "annualised return (CAGR). Past performance does NOT predict future returns, and this is NOT a "
+    "recommendation, a ranking of 'the best', or advice to buy any of them — it is a starting "
+    "shortlist to research. No forward-looking view is made for any fund (deliberately: get_prediction, "
+    "the only forecasting tool, does not cover funds). Figures are for the Direct-Growth plan; the "
+    "same fund's Regular plan returns a little less after distributor fees. The expense ratio is not "
+    "published by the free data feed, so it is UNKNOWN for every fund here — a real cost to returns we "
+    "could not verify. Tell the user to check a couple of these themselves (or ask for a full "
+    "get_fund_overview on any one) before deciding, and never present this as a buy list."
+)
+
+
+def _collect_cards(pairs: list[tuple[str, str]], horizon: str | None,
+                   limit: int) -> list[dict[str, Any]]:
+    """Fetch compact cards for (code, display_name) seeds, cache-first. Bounded by the seed list."""
+    cards: list[dict[str, Any]] = []
+    for code, display_name in pairs:
+        card = _fund_card(code, horizon=horizon)   # a bare AMFI code resolves directly, never ambiguous
+        if card:
+            if not card.get("scheme_name"):        # un-migrated DB has no fund_details name — fall back
+                card["scheme_name"] = display_name
+            cards.append(card)
+    return cards
+
+
+def suggest_funds(category: str | None = None, limit: int = DEFAULT_SUGGEST_FUNDS,
+                  horizon: str | None = None, basis: str | None = None,
+                  user_id: str | None = None) -> dict[str, Any]:
+    """REAL funds ranked by PAST return, or tailored to the user's portfolio (BUGS M14/M15).
+
+    Two modes, and the DEFAULT is the neutral one:
+      * `basis='returns'` (default) — rank real, established funds by PAST return, highest first. With
+        a `category` it ranks within it; WITHOUT one it ranks ACROSS all categories ("which funds
+        returned the most?"). `horizon` picks the span ('5y' default, '10y', 'since inception', …).
+        NO portfolio framing — the payload instead OFFERS a portfolio-tailored list as a next step.
+      * `basis='portfolio'` — pick a category that DIVERSIFIES the signed-in user's concentration and
+        list its funds. Use this only when the user asks for picks *for them / their portfolio*.
+
+    `user_id` is injected by the orchestrator (USER_SCOPED_TOOLS); the model cannot supply it, so a
+    portfolio read can never touch another user's book. FACTS ONLY — no band, no buy-list, past ≠
+    future; the expense ratio is reported unknown, figures are Direct-Growth.
+    """
+    from data_pipeline import fund_universe as fu
+
+    try:
+        limit = max(1, min(int(limit or DEFAULT_SUGGEST_FUNDS), MAX_SUGGEST_FUNDS))
+    except (TypeError, ValueError):
+        limit = DEFAULT_SUGGEST_FUNDS
+
+    mode = "portfolio" if (basis or "").strip().lower() == "portfolio" else "returns"
+
+    # --- portfolio-tailored mode (explicit) ---------------------------------
+    if mode == "portfolio":
+        overview = get_portfolio_overview(user_id=user_id) if user_id else None
+        primary, others, gap_basis = fu.categories_for_portfolio(overview)
+        cards = _sort_by_return(_collect_cards(fu.CURATED_FUNDS.get(primary, []), None, limit))
+        shortlist = cards[:limit]
+        out: dict[str, Any] = {
+            "mode": "portfolio", "category": primary, "basis": gap_basis,
+            "ordered_by": "past 5-year CAGR (funds without a full 5-year history last)",
+            "count": len(shortlist), "funds": shortlist, "also_consider": others or None,
+            "source": "AMFI / mfapi.in", "currency": "INR", "disclaimer": _PORTFOLIO_DISCLAIMER,
+        }
+        if not shortlist:
+            out["error"] = "could not fetch NAV data for any fund in this category right now"
+        return out
+
+    # --- returns-ranking mode (default) -------------------------------------
+    horizon_label = _years_label(_horizon_years(horizon)) if _horizon_years(horizon or "") \
+        else ("since-inception" if horizon else "5-year")
+    if category:
+        primary = fu.resolve_category(category)
+        if primary is None:
+            return {"query": category,
+                    "error": f"'{category}' isn't a fund category I keep a curated list for",
+                    "known_categories": fu.category_names(),
+                    "next_step": ("Ask which of the known categories the user wants, or — if they "
+                                  "named a specific fund — call get_fund_overview with that name.")}
+        pairs = fu.CURATED_FUNDS.get(primary, [])
+        scope = f"curated {primary} funds"
+    else:
+        primary = None
+        pairs = [(code, name) for code, name, _cat in fu.all_curated()]
+        scope = "curated funds across all categories"
+
+    cards = _sort_by_return(_collect_cards(pairs, horizon, limit))
+    shortlist = cards[:limit]
+
+    out = {
+        "mode": "returns",
+        "category": primary,               # None => ranked across all categories
+        "scope": scope,
+        "horizon": horizon_label,
+        "ordered_by": f"past {horizon_label} return, highest first"
+                      + ("" if horizon else " (annualised 5-year CAGR)"),
+        "count": len(shortlist),
+        "funds": shortlist,
+        "portfolio_offer": ("Want funds picked for YOUR portfolio instead of a return ranking? "
+                            "I can suggest funds that diversify your current holdings — just ask, "
+                            "or call suggest_funds with basis='portfolio'."),
+        "source": "AMFI / mfapi.in",
+        "currency": "INR",
+        "disclaimer": _returns_disclaimer(horizon_label),
+    }
+    if not shortlist:
+        out["error"] = "could not fetch NAV data for these funds right now"
+        out["next_step"] = "Tell the user fund data is temporarily unavailable; try again shortly."
+    return out
+
+
+# --- master-plan-v6 §2: batch comparison ------------------------------------
+MIN_COMPARE_SYMBOLS = 2
+MAX_COMPARE_SYMBOLS = 5   # bounds the fan-out: one question must never trigger an unbounded crawl
+
+# What a side-by-side actually needs. Each maps to data ANOTHER tool already fetches and caches —
+# this tool adds no data source, it removes round-trips.
+COMPARE_ASPECTS = ("valuation", "quality", "momentum", "value_screen")
+
+
+def _coerce_symbol_list(symbols: Any) -> list[str]:
+    """Accept what the model actually sends: a list, or one comma/'vs'-separated string.
+
+    Gemini is inconsistent about array parameters — the same question yields `["INFY","TCS"]` on
+    one turn and `"INFY, TCS"` or `"INFY vs TCS"` on the next. Rejecting the string form would
+    turn a formatting quirk into a failed answer, and the model's recovery from that is usually to
+    fall back to N single-symbol calls, i.e. exactly the behaviour this tool exists to replace.
+
+    `and` is handled LAST and only as a fallback, because it is the one separator here that also
+    occurs INSIDE Indian company names: splitting on it unconditionally turned "Procter and Gamble
+    vs HUL" into three names, and "Larsen and Toubro" into two. The unambiguous separators are
+    tried first; "and" is only consulted when they produced a single name, which keeps
+    "INFY and TCS" working without breaking a company that has a conjunction in its name.
+    (BUGS M8.)
+    """
+    if isinstance(symbols, str):
+        parts = re.split(r"\s*(?:,|/|\bvs\.?\b|\bversus\b)\s*", symbols, flags=re.I)
+        parts = [p for p in (p.strip() for p in parts) if p]
+        if len(parts) < 2:
+            parts = re.split(r"\s*\band\b\s*", symbols, flags=re.I)
+    elif isinstance(symbols, (list, tuple)):
+        parts = [str(s) for s in symbols]
+    else:
+        parts = []
+    return [p.strip() for p in parts if p and p.strip()]
+
+
+def _momentum_row(symbol: str) -> dict[str, Any]:
+    """Compact momentum facts for one symbol, from the SAME cached candles get_prediction reads.
+
+    Deliberately no band and no model call. A comparison is a FACT table — the moment it carried a
+    directional band per name it would be five forward-looking claims in one payload, ranked, which
+    reads as a recommendation however it is worded. get_prediction stays the only tool allowed to
+    look forward, and the model can call it for whichever name the user then asks about.
+    """
+    from prediction_engine.features import latest_indicator_snapshot
+    from prediction_engine.infer import _load_ohlcv   # cache-first + refresh-if-stale, as predict()
+
+    df = _load_ohlcv(symbol)
+    if df is None or df.empty:
+        return {"error": "no price history cached"}
+
+    snapshot = latest_indicator_snapshot(df)
+    close = df["close"]
+
+    def _ret(sessions: int) -> float | None:
+        if len(close) <= sessions or close.iloc[-sessions - 1] == 0:
+            return None
+        return round((close.iloc[-1] / close.iloc[-sessions - 1] - 1) * 100, 2)
+
+    return {
+        "price": snapshot.get("price"),
+        "as_of": str(df["date"].iloc[-1]),
+        "rsi_14": snapshot.get("rsi_14"),
+        "above_ma_50": snapshot.get("above_ma_50"),
+        "above_ma_200": snapshot.get("above_ma_200"),
+        "macd_state": snapshot.get("macd_state"),
+        "return_1m_pct": _ret(21),
+        "return_3m_pct": _ret(63),
+        "return_1y_pct": _ret(252),
+    }
+
+
+def compare_symbols(symbols: Any, aspects: Any = None) -> dict[str, Any]:
+    """Side-by-side comparison of 2-5 Indian-listed companies in ONE call (master-plan-v6 §2).
+
+    This is a correctness fix as much as a convenience. Comparing three names used to mean the
+    model issuing 3-9 single-symbol tool calls inside one MAX_TOOL_ITERATIONS budget: expensive,
+    and fragile in a way that fails QUIETLY — run out of iterations and the answer arrives having
+    compared two of the three, with nothing in the text admitting the third was dropped.
+
+    It adds NO new data source. Every figure comes from the per-symbol tools' own cache-first
+    fetchers (get_fundamentals, get_value_score, and the candles get_prediction reads), so a warm
+    symbol costs a DB read and a cold one costs exactly what asking about it directly would.
+
+    Two guards carried over from the single-symbol path, both load-bearing here:
+
+    * EVERY name is resolved BEFORE anything is fetched, and if any one of them is ambiguous or
+      retired the whole call refuses. Comparing the four names that resolved and silently dropping
+      the fifth would produce a confident ranking that answers a question nobody asked — the
+      multi-symbol version of CLAUDE.md's worst outcome.
+    * `company_name` is stamped per ROW. model._dispatch only stamps a top-level `symbol`, so
+      without this a comparison would be the one payload in the system carrying no evidence of
+      WHICH companies it resolved to — and a wrong-but-real ticker returns a perfectly healthy row.
+    """
+    requested = _coerce_symbol_list(symbols)
+    if len(requested) < MIN_COMPARE_SYMBOLS:
+        return {"error": f"compare_symbols needs at least {MIN_COMPARE_SYMBOLS} symbols",
+                "received": requested,
+                "next_step": "Ask the user which companies to compare, or use the single-symbol "
+                             "tools if they only named one."}
+    if len(requested) > MAX_COMPARE_SYMBOLS:
+        return {"error": f"compare_symbols accepts at most {MAX_COMPARE_SYMBOLS} symbols",
+                "received": requested,
+                "next_step": f"Tell the user you can compare up to {MAX_COMPARE_SYMBOLS} at once "
+                             f"and ask which of these to keep."}
+
+    wanted = [a for a in (_coerce_symbol_list(aspects) or COMPARE_ASPECTS)
+              if a in COMPARE_ASPECTS] or list(COMPARE_ASPECTS)
+
+    # --- phase 1: resolve everything, fetch nothing ---------------------------------------
+    resolved: list[tuple[str, str]] = []
+    refused: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw in requested:
+        symbol = resolve_symbol(raw)
+        if (stop := _blocked(raw, symbol)):
+            refused.append({"query": raw, **stop})
+            continue
+        if symbol in seen:
+            continue                      # "Infosys" and "INFY" are one column, not two
+        seen.add(symbol)
+        resolved.append((raw, symbol))
+
+    if refused:
+        return {
+            "error": "one or more of these could not be resolved to a single company — "
+                     "nothing was fetched",
+            "unresolved": refused,
+            "resolved_so_far": [s for _raw, s in resolved],
+            "next_step": ("Resolve the ambiguity with the user FIRST (list the candidates and ask "
+                          "which they mean), then call compare_symbols again with exact symbols. "
+                          "Do NOT compare the ones that did resolve and quietly drop the rest."),
+        }
+    if len(resolved) < MIN_COMPARE_SYMBOLS:
+        return {"error": "after resolution there are not enough distinct companies to compare",
+                "resolved": [s for _raw, s in resolved]}
+
+    # --- phase 2: gather, per symbol, from the cache-first fetchers ------------------------
+    rows: list[dict[str, Any]] = []
+    for raw, symbol in resolved:
+        row: dict[str, Any] = {"symbol": symbol, "asked_as": raw}
+        if (name := company_name(symbol)):     # cache-only, never the network — see resolve.py
+            row["company_name"] = name
+
+        if "valuation" in wanted or "quality" in wanted:
+            f = get_fundamentals(symbol)
+            if "error" in f:
+                row["fundamentals_error"] = f["error"]
+            else:
+                row["sector"] = f.get("sector")
+                row["basis"] = f.get("basis")
+                row["period"] = f.get("period")
+                if "valuation" in wanted:
+                    row["valuation"] = {
+                        "pe_ratio": f.get("pe_ratio"),
+                        "sector_median_pe": f.get("sector_median_pe"),
+                        "market_cap_cr": f.get("market_cap"),
+                        "book_value": f.get("book_value"),
+                        "dividend_yield_pct": f.get("dividend_yield_pct"),
+                    }
+                if "quality" in wanted:
+                    row["quality"] = {
+                        "roe_pct": f.get("roe_pct"),
+                        "roce_pct": f.get("roce_pct"),
+                        "revenue_cr": f.get("revenue"),
+                        "net_profit_cr": f.get("net_profit"),
+                    }
+
+        if "value_screen" in wanted:
+            v = get_value_score(symbol)
+            if "error" in v:
+                row["value_screen_error"] = v["error"]
+            else:
+                row["value_screen"] = {
+                    "score": v.get("score"),
+                    "passed": v.get("passed"),
+                    "evaluated": v.get("evaluated"),
+                    "graham_number": v.get("graham_number"),
+                    "vs_graham": v.get("vs_graham"),
+                    "not_evaluated_count": len(v.get("not_evaluated") or []),
+                }
+
+        if "momentum" in wanted:
+            row["momentum"] = _momentum_row(symbol)
+
+        rows.append(row)
+
+    return {
+        "symbols": [r["symbol"] for r in rows],
+        "aspects": wanted,
+        "count": len(rows),
+        "comparison": rows,
+        "currency": "INR",
+        "unit": "crore",                  # market cap / revenue / net profit
+        "note": (
+            "FACTS ONLY — no directional band and no ranking. Present this as a side-by-side and "
+            "interpret it: a P/E is only high or low against the sector median and the company's "
+            "own quality (ROE/ROCE), and Graham's screen is austere enough that failing it is "
+            "information, not a sell signal. Figures may come from different fiscal periods and "
+            "reporting bases (`period`, `basis`) — say so rather than comparing across them "
+            "silently. A row with `fundamentals_error` or `value_screen_error` is MISSING, not "
+            "zero and not bad: report the gap. For a forward-looking view on any one of these, "
+            "call get_prediction for that symbol."
+        ),
+    }
+
+
+# --- master-plan-v6 §1: transparency ----------------------------------------
+def get_methodology() -> dict[str, Any]:
+    """How this system works and how accurate it REALLY is — the honest numbers, for the user.
+
+    Takes no arguments and touches nothing external (no network, no DB, no model inference), so it
+    is safe on any turn and costs nothing.
+
+    Everything it returns already existed inside the repo — the measured walk-forward AUCs, the
+    walk-forward calibration error, the five candidate inputs that were tested and rejected — and
+    none of it was reachable by the person actually relying on the answers. See
+    orchestrator/methodology.py for provenance: the figures that CAN be read live from the shipped
+    model.pkl are, so a retrain cannot leave this page stale.
+
+    Note the tool's job is the opposite of every other tool's: the others exist to supply facts
+    that make an answer confident. This one exists to make the answer's LIMITS checkable.
+    """
+    from . import methodology as methodology_module
+
+    return methodology_module.methodology()
 
 
 # --- Gemini tool declarations ----------------------------------------------
@@ -1279,6 +2047,152 @@ ACTIVE_DECLARATIONS = [
         # be a working data-exfiltration path straight through an RLS-protected table.
         parameters=types.Schema(type=types.Type.OBJECT, properties={}),
     ),
+    types.FunctionDeclaration(
+        name="compare_symbols",
+        description=(
+            "SIDE-BY-SIDE COMPARISON of 2 to 5 Indian-listed companies in ONE call. Use this "
+            "whenever the question compares named companies — 'compare INFY and TCS', 'which is "
+            "better, HDFC Bank or ICICI?', 'X vs Y', 'how does A stack up against B and C?', or a "
+            "follow-up asking for peers to be put beside a stock already discussed. Prefer it over "
+            "calling the single-symbol tools once per company: it returns valuation (P/E vs the "
+            "sector median, market cap, book value, dividend yield), quality (ROE, ROCE, revenue, "
+            "net profit), momentum (price, RSI, position vs the 50/200-day MAs, MACD state, 1m/3m/"
+            "1y returns) and the Graham value-screen pass count for every name at once. "
+            "FACTS ONLY — it deliberately returns NO directional band and NO ranking; call "
+            "get_prediction separately for whichever single name the user then wants a view on. "
+            "If any name is ambiguous or retired the whole call refuses and tells you so: ask the "
+            "user which company they meant, then call again with exact symbols. Never compare the "
+            "ones that resolved and quietly drop the rest."
+        ),
+        parameters=types.Schema(
+            type=types.Type.OBJECT,
+            properties={
+                "symbols": types.Schema(
+                    type=types.Type.ARRAY,
+                    items=types.Schema(type=types.Type.STRING),
+                    description=("2-5 NSE ticker symbols or company names, e.g. "
+                                 "['INFY', 'TCS', 'Wipro']. Pass the user's own words for a "
+                                 "company — do not translate a name to a ticker from memory."),
+                ),
+                "aspects": types.Schema(
+                    type=types.Type.ARRAY,
+                    items=types.Schema(type=types.Type.STRING),
+                    description=("Optional subset of 'valuation', 'quality', 'momentum', "
+                                 "'value_screen'. Omit for all four."),
+                ),
+            },
+            required=["symbols"],
+        ),
+    ),
+    types.FunctionDeclaration(
+        name="get_fund_overview",
+        description=(
+            "MUTUAL FUND overview for an Indian (AMFI-listed) scheme — use for any question about a "
+            "MUTUAL FUND rather than a stock: 'how is the Parag Parikh Flexi Cap fund doing?', "
+            "'NAV of HDFC Balanced Advantage', 'is <fund> a good SIP?', 'compare my ELSS fund'. "
+            "Accepts a fund NAME or an AMFI scheme code. Returns the latest NAV (dated), category, "
+            "fund house, and 1y/3y/5y CAGR computed from real NAV history, plus a small screen "
+            "(category-relative return; expense ratio reported as UNKNOWN because the free feed "
+            "doesn't publish it — say so, never guess it). FACTS ONLY, no forecast: CAGR is past "
+            "return, not a prediction. If the name matches several DIFFERENT funds it returns "
+            "`candidates` and refuses — list them and ask which. If several PLANS of ONE fund match "
+            "it resolves to the Direct-Growth plan and returns `plan_note`/`other_plans`; state "
+            "which plan the figures are for, since Regular plans return less after fees. Do NOT use "
+            "this for individual stocks — use the stock tools for those. To rank/compare SEVERAL "
+            "funds or find top performers, use suggest_funds instead of calling this repeatedly."
+        ),
+        parameters=types.Schema(
+            type=types.Type.OBJECT,
+            properties={
+                "scheme": types.Schema(
+                    type=types.Type.STRING,
+                    description=("Fund name or AMFI scheme code, e.g. 'Parag Parikh Flexi Cap' or "
+                                 "'122639'. Pass the user's own words — don't translate a fund name "
+                                 "to a code from memory."),
+                ),
+                "horizon": types.Schema(
+                    type=types.Type.STRING,
+                    description=("Optional: a return span BEYOND the default 1y/3y/5y, e.g. '10y', "
+                                 "'7y', or 'since inception'. Returned as `requested_return`, "
+                                 "computed from the NAV history (honest if the fund is too young)."),
+                ),
+                "start": types.Schema(
+                    type=types.Type.STRING,
+                    description=("Optional ISO date 'YYYY-MM-DD' for a CUSTOM date-range return "
+                                 "(pair with `end`), e.g. start='2019-01-01'. Use for 'return from "
+                                 "2019 to 2023' — normalise the user's dates to ISO yourself."),
+                ),
+                "end": types.Schema(
+                    type=types.Type.STRING,
+                    description="Optional ISO date 'YYYY-MM-DD' end of the custom range (default: latest NAV).",
+                ),
+            },
+            required=["scheme"],
+        ),
+    ),
+    types.FunctionDeclaration(
+        name="suggest_funds",
+        description=(
+            "REAL, established Indian mutual funds ranked by PAST return — the tool that lets you NAME "
+            "actual funds (never invent scheme names). Two modes:\n"
+            "• DEFAULT (basis omitted or 'returns') — rank funds by past return, highest first, for "
+            "'which funds gave the most return?', 'best performing funds', 'top 10y return funds', "
+            "'top flexi cap / small cap funds'. WITH a `category` it ranks within it; WITHOUT one it "
+            "ranks ACROSS all categories. Use `horizon` for the span ('5y' default, '10y', '3y', "
+            "'since inception'). This mode is NEUTRAL — do NOT frame it around the user's portfolio; "
+            "the result carries a `portfolio_offer` you can relay as a follow-up.\n"
+            "• basis='portfolio' — pick funds that DIVERSIFY the signed-in user's own holdings. Use "
+            "ONLY when the user asks for picks *for them / their portfolio / their strategy*.\n"
+            "Returns each fund's NAV and past CAGRs (Direct-Growth plan). FACTS ONLY — NO forecast, "
+            "NOT advice to buy; it's a curated set of established funds, not the whole market. Quote "
+            "the returns as PAST performance, note the expense ratio is unknown. Do NOT retreat to "
+            "only listing sectors/categories. For deeper facts on one fund, call get_fund_overview."
+        ),
+        parameters=types.Schema(
+            type=types.Type.OBJECT,
+            properties={
+                "category": types.Schema(
+                    type=types.Type.STRING,
+                    description=("Optional fund category in the user's words, e.g. 'flexi cap', "
+                                 "'index', 'tax saver', 'mid cap', 'small cap'. OMIT to rank across "
+                                 "ALL categories (returns mode) or to derive a diversifying category "
+                                 "(portfolio mode)."),
+                ),
+                "horizon": types.Schema(
+                    type=types.Type.STRING,
+                    description=("Return span to rank by (returns mode): '5y' (default), '10y', '3y', "
+                                 "'1y', or 'since inception'."),
+                ),
+                "basis": types.Schema(
+                    type=types.Type.STRING,
+                    description=("'returns' (default) to rank by past return, or 'portfolio' to pick "
+                                 "funds that diversify the signed-in user's holdings."),
+                ),
+                "limit": types.Schema(
+                    type=types.Type.INTEGER,
+                    description="How many funds to return (default 5, max 10).",
+                ),
+            },
+        ),
+    ),
+    types.FunctionDeclaration(
+        name="get_methodology",
+        description=(
+            "HOW THIS SYSTEM WORKS AND HOW ACCURATE IT REALLY IS. Use it whenever the user asks "
+            "about the assistant itself rather than about a stock: 'how accurate are you?', 'how "
+            "reliable are your predictions?', 'can I trust this?', 'how does this work?', 'what's "
+            "your track record?', 'why don't you give a percentage?', 'what data do you use?', "
+            "'what are your limitations?'. Returns the REAL measured walk-forward AUC (barely "
+            "above chance), the walk-forward calibration error, the per-regime accuracy split, the "
+            "five candidate model inputs that were tested and REJECTED with the reason for each, "
+            "why a qualitative band is shown instead of a forecast percentage, and what the system "
+            "cannot do. Takes NO arguments. Relay these numbers plainly and do NOT soften them, "
+            "round them up, or describe the system as more reliable than the payload says it is — "
+            "an honest limitation is the whole point of this tool. Never answer a question about "
+            "this system's accuracy from memory; call this."
+        ),
+        parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+    ),
 ]
 
 # MUST cover every name in ACTIVE_DECLARATIONS. A declaration without a registry entry is worse
@@ -1295,13 +2209,20 @@ ACTIVE_REGISTRY = {
     "scan_market": scan_market,
     "get_sector_overview": get_sector_overview,
     "get_portfolio_overview": get_portfolio_overview,
+    "get_methodology": get_methodology,
+    "compare_symbols": compare_symbols,
+    "get_fund_overview": get_fund_overview,
+    "suggest_funds": suggest_funds,
 }
 
 # Tools whose subject is THE CURRENT USER, not a symbol. The orchestrator injects `user_id` into
 # these from the session and the model never sees the parameter (see model._dispatch). Keep this
-# list and the "no properties" schemas above in lockstep: a user-scoped tool that accepts a
-# model-supplied user_id is an IDOR waiting to happen.
-USER_SCOPED_TOOLS = frozenset({"get_portfolio_overview"})
+# list and the "no user_id in the schema" rule above in lockstep: a user-scoped tool that accepts a
+# model-supplied user_id is an IDOR waiting to happen. suggest_funds is here because, when called
+# with NO category, it reads the signed-in user's portfolio to pick a diversifying category — the
+# same RLS-protected book get_portfolio_overview reads, so its identity must come from the session,
+# never from the model. Its declared params (category, limit) are safe; user_id is NOT declared.
+USER_SCOPED_TOOLS = frozenset({"get_portfolio_overview", "suggest_funds"})
 
 assert {d.name for d in ACTIVE_DECLARATIONS} == set(ACTIVE_REGISTRY), (
     "ACTIVE_DECLARATIONS and ACTIVE_REGISTRY are out of sync: "

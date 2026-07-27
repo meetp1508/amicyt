@@ -71,6 +71,9 @@ def _rows_for_symbol(symbol: str, sector: str | None, market_feats, model) -> li
     out = []
     for horizon, r in result.items():
         ind = r["indicators"]
+        # v6 §3: latest volume vs its own 20-day average — already computed by _volume_block, just
+        # persisted here so the monitor can evaluate a 'volume_anomaly' rule off a cached number.
+        volume_ratio = (ind.get("volume") or {}).get("ratio_to_avg")
         out.append({
             "instrument_id": instrument_id,
             "symbol": symbol,
@@ -89,6 +92,7 @@ def _rows_for_symbol(symbol: str, sector: str | None, market_feats, model) -> li
             "macd_state": ind.get("macd_state"),
             "ret_20d": _pct(r["ret_20d"]),
             "ret_60d": _pct(r["ret_60d"]),
+            "volume_ratio": volume_ratio,
             "sector": sector,
             "model_version": model["version"],
         })
@@ -123,13 +127,30 @@ def main() -> int:
             print(f"  {i}/{len(universe)} (ok={ok}, skipped={skipped})")
 
     sb = get_supabase()
-    for j in range(0, len(rows), UPSERT_CHUNK):
-        sb.table("market_scan").upsert(
-            rows[j:j + UPSERT_CHUNK],
-            on_conflict="instrument_id,horizon,as_of_date").execute()
+    _upsert_rows(sb, rows)
 
     print(f"Market scan done: {ok} symbols scanned, {skipped} skipped, {len(rows)} rows written.")
     return len(rows)
+
+
+# Columns a database that predates a migration might not have yet. If the upsert is rejected, we
+# retry once WITHOUT them (same posture as db.client.log_interaction) so a scan still lands on an
+# un-migrated DB — the volume_anomaly rule is simply dark until the migration is applied.
+_OPTIONAL_SCAN_COLUMNS = ("volume_ratio",)
+
+
+def _upsert_rows(sb, rows: list[dict]) -> None:
+    for j in range(0, len(rows), UPSERT_CHUNK):
+        chunk = rows[j:j + UPSERT_CHUNK]
+        try:
+            sb.table("market_scan").upsert(
+                chunk, on_conflict="instrument_id,horizon,as_of_date").execute()
+        except Exception as e:
+            stripped = [{k: v for k, v in r.items() if k not in _OPTIONAL_SCAN_COLUMNS}
+                        for r in chunk]
+            print(f"  ! market_scan upsert retried without {list(_OPTIONAL_SCAN_COLUMNS)} ({e})")
+            sb.table("market_scan").upsert(
+                stripped, on_conflict="instrument_id,horizon,as_of_date").execute()
 
 
 if __name__ == "__main__":

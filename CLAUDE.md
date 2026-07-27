@@ -38,10 +38,24 @@ over live *and* dead listings, so a naive `results[0]` fails three ways — each
 | **Wrong company** (fuzzy noise) | `LTI` → *Mu-**lti** Commodity Exchange* (MCX), which has live data — we'd have answered confidently about the wrong stock | `_accept()`: the hit must be *lexically anchored* on the query, or a near-typo, or the company page must name-drop the query (`_page_mentions` — ETERNAL's page says "Zomato", MCX's never says "LTI"). Otherwise reject → honest "no data". |
 | **Ghost page** (merged away) | `MINDTREE` → Screener still serves *"Mindtree Ltd(Merged)"*; the ticker is dead on yfinance | `_dead_marker()` reads Screener's own tombstone in the NAME → tools report it as retired (successor unknown). |
 | **Ambiguous family** (demerger) | `Vedanta` → VEDL / VAML / VEDPOWER / VOGL / VISL, and Screener ranks **VAML first**, not the parent | `ambiguous_matches()` returns the candidates and the tools **refuse to fetch** → the model asks which. An exact ticker (`VEDL`) never asks. |
+| **Guessed before any tool ran** (listed after the LLM's cutoff) | *"How sbi funds will perform this week?"* → the model recalled "SBI"→SBIN and answered in full detail about **State Bank of India**. SBIFUNDS listed 21 Jul 2026, two days earlier — `resolve.py` resolves it fine, but never saw the string | The prompt no longer says "resolve well-known names yourself": user words go to the tool **verbatim**. Plus `company_name` on every per-symbol payload (`model._dispatch`), which the model must check and state. |
 
 `_is_stock()` drops non-companies from those lists (issuer ETFs, the defunct `-DVR` class,
 "Partly Paid Up" lines) — they're noise, and they made unambiguous names look ambiguous.
 **Answering about the wrong company is the worst outcome there is — worse than "I don't know".**
+
+**The fourth row is the one that generalises: every guard in `resolve.py` only sees text a tool
+RECEIVES.** A ticker the LLM substituted from memory bypasses all of them, and the "retry with the
+full company name on no-data" fallback can't help either — it needs a *failure* to fire, and a
+wrong-but-real ticker returns a perfectly healthy payload. So the request path never resolves
+names from the model's priors, and `company_name` is stamped on every per-symbol result: it is the
+only field that differs when everything *succeeds* and the company is still wrong. `company_name`
+reads **cache only, never the network** (`data_pipeline/backfill_names.py` + `ingest_symbol` fill
+`instruments.name` out of band) — resolving it inline rate-limits Screener, and the first thing
+that breaks is the unrelated *price-repair* fetch sharing that host. The same rule covers the
+model's *second* wrong answer that day: told SBIN was wrong, it declared SBI Funds a mutual fund
+outside its coverage. An AMC is a listed company; a scope limit invented from memory is the same
+bug as a guessed ticker, only quieter. Never assert something isn't listed without a tool saying so.
 
 **Retired tickers (`_RETIRED` in `resolve.py`).** A rename/demerger can delete a ticker outright:
 post-demerger **TATAMOTORS** trades nowhere — yfinance 404s `.NS` *and* `.BO`, and Screener's
@@ -77,8 +91,31 @@ horizon? buy price?), then answer using the reply. The Streamlit UI passes
 | `get_fundamentals(symbol)` | P/E, ROE, revenue, etc. | Screener.in (live) | `fundamentals` |
 | `get_value_score(symbol)` | Graham Number + pass/fail on each **defensive** criterion, a "passes N of M" score | Pure arithmetic on `fundamentals` + `fundamentals_annual` (no new data source) | — |
 | `get_portfolio_overview()` | The signed-in user's WHOLE book: P&L, sector exposure, concentration (HHI), **diversification reasons** | `portfolio` table + cached closes | — |
+| `compare_symbols(symbols, aspects=None)` | 2–5 companies side by side (valuation, quality, momentum, value-screen), **facts only — no band** | Batches the per-symbol fetchers into ONE call | — |
+| `get_methodology()` | The REAL walk-forward AUC, the five rejected inputs, why bands not %, what it can't do | `orchestrator/methodology.py` — no network, no DB, no inference | — |
+| `get_fund_overview(scheme)` | A mutual fund's NAV, category, 1y/3y/5y CAGR + a modest screen; **facts only — no forecast** | AMFI NAV index + mfapi.in → `fund_details` (+ NAV in `price_history`) | `fund_details` |
+| `suggest_funds(category=None, horizon=None, basis=None)` | REAL funds ranked by **past return** — the tool that lets the assistant NAME funds. **Default `basis='returns'`**: rank a curated universe (`data_pipeline/fund_universe.py`, exact AMFI Direct-Growth codes) by past return over any `horizon` ('5y' default, '10y', 'since inception'), within a `category` or **across all** — neutral, NO portfolio framing. `basis='portfolio'`: pick funds that diversify the signed-in user's book. **Facts only — no band, no buy-list** | Same cache-first `resolve_fund` + `ingest_fund` path as `get_fund_overview` — no new data source | `fund_details` |
 
-(Plus `get_quote`, `scan_market`, `get_sector_overview` — **nine** in all; the five above are the core.)
+(Plus `get_quote`, `scan_market`, `get_sector_overview` — **thirteen** in all; the five above are the core.)
+
+**`suggest_funds` is the tool that lets the assistant NAME funds (BUGS M14/M15).** `get_fund_overview`
+looks up a fund the user already names; nothing could *enumerate* funds, and the model must never
+invent scheme names, so "suggest a mutual fund" / "which funds returned the most?" dead-ended in a
+list of sectors. It enumerates a small CURATED list of real, established schemes — pinned to exact
+AMFI **codes** (a code resolves directly; the NAMES resolve ambiguously — "UTI Nifty 50 Index" ties
+with the different "UTI Nifty Next 50 Index" and the resolver correctly refuses it). The **default is
+a NEUTRAL returns ranking** (M15): a bare "highest-return funds" question must NOT be answered with
+portfolio-diversification picks — that answered a different question — so portfolio-tailoring is the
+explicit `basis='portfolio'` and the returns payload instead carries a `portfolio_offer` to relay as
+a follow-up. It is **user-scoped** (portfolio read only in `basis='portfolio'`; identity injected
+server-side, never model-supplied). Every honesty guard applies: past return is not a forecast, it's
+a **curated set not the whole market**, the expense ratio is unknown, figures are Direct-Growth.
+
+**Returns over ANY span (BUGS M15).** `get_fund_overview` and `suggest_funds` compute a CAGR for any
+`horizon` ('10y', 'since inception') or `start`..`end` date range on demand from the cached NAV
+series (`tools._fund_return`, two point reads — never a >1000-row full-series load), auto-deepening
+the cache once if a fund was stored under the old 6-year window. `ingest_funds.HISTORY_CAP_DAYS` is
+~20y so the depth is there; honest `available:false` when a fund is too young for the span.
 
 `get_prediction` is the only ML piece and the only tool allowed to make a
 forward-looking claim. The others return facts only.
@@ -173,9 +210,12 @@ data_pipeline/     ingest_prices.py · ingest_news.py · ingest_fundamentals.py 
                    ~12-year P&L series + balance sheet for the value screen) · value_score.py
                    (Graham's defensive screen — pure arithmetic, backs get_value_score) ·
                    ingest_events.py · market_indices.py (Nifty 50 + India VIX registry) · sectors.py
+                   · resolve_fund.py + ingest_funds.py (mutual funds — AMFI/mfapi, v6 §4)
 prediction_engine/ features.py · train.py · infer.py · regime.py · calibration.py (the rejected
-                   per-regime-calibration candidate + its ECE/Brier harness) · model.pkl (git-tracked)
-orchestrator/      tools.py (the 9 fns) · model.py (system prompt + loop = "the model")
+                   per-regime-calibration candidate + its ECE/Brier harness) · volatility.py (the
+                   rejected v6 §5 volatility target + its pre-registered-bar harness) · model.pkl
+orchestrator/      tools.py (the 11 fns) · model.py (system prompt + loop = "the model")
+                   · methodology.py (the honest numbers, backs get_methodology — no I/O; v6 §1)
                    · memory.py (condenses a long chat — zero LLM calls)
                    · titles.py (names a saved chat — zero LLM calls; see below)
 backend/           main.py  (FastAPI: serves the Tailwind UI + /ask /feedback /ticker)
@@ -184,8 +224,11 @@ frontend/          web/ (Tailwind + JS "Amicyt" UI — primary) · app.py (Strea
                    · web/assets/ (brand: mark, lockup, favicon — cut from the master Amicyt.png
                      at the repo root; each ships a light-tinted *-dark twin because the artwork
                      is near-black navy and vanishes on the dark theme)
-db/                schema.sql · client.py (shared Supabase client)
-tests/             regression suite (see below) · BUGS.md documents what each test guards
+db/                schema.sql · client.py (shared Supabase client) · alerts.py (the notification
+                   FEED) · alert_rules.py (user-AUTHORED conditions the monitor evaluates; v6 §3)
+tests/             regression suite (see below)
+BUGS.md            the bug LEDGER — every defect found, open and fixed, and what guards each one.
+                   Append on discovery, update in place on fix. See "The bug ledger" below.
 .github/workflows/ daily_pipeline.yml (refresh cached symbols + ping Supabase)
 ```
 
@@ -224,9 +267,9 @@ DB assembly and honest degradation on an un-migrated DB), `test_memory.py`, `tes
 - Supabase caps every PostgREST response at **1000 rows, silently**. Use `db.client.select_all()`
   for any read that can grow (price series, instruments, predictions) — a bare `.execute()` will
   quietly truncate and the ascending reads will hand you the *oldest* rows.
-- Personal tables (`conversations`, `messages`, `portfolio`, `user_context`, `alerts`, `users`,
-  `interaction_log`) have **RLS on with no policies**, so the publishable key is denied. Reach them
-  only through `db.client.get_supabase_admin()`.
+- Personal tables (`conversations`, `messages`, `portfolio`, `user_context`, `alerts`,
+  `alert_rules`, `users`, `interaction_log`) have **RLS on with no policies**, so the publishable
+  key is denied. Reach them only through `db.client.get_supabase_admin()`.
 - **`instruments` holds indices as well as stocks** (`instrument_type` = `stock` | `sector_index` |
   `market_index`). To enumerate tradable companies use **`db.client.is_stock(row)`** — an allowlist.
   Every caller used to ask `!= 'sector_index'`, a denylist, and the day v4 added market indices that
@@ -234,6 +277,34 @@ DB assembly and honest degradation on an un-migrated DB), `test_memory.py`, `tes
   *India VIX* in answer to "which stocks look strong right now?". Ask what a row **is**, never what
   it isn't. (Same lesson as BUGS M1, where a denylist over capitalised words minted a ticker called
   "BUY". It keeps recurring because a denylist is always one new case from being wrong.)
+
+## The bug ledger — `BUGS.md`
+
+**RULE: every defect found in this repo gets an entry in `BUGS.md` the moment it is found, and that
+same entry is updated in place when it is fixed. No exceptions, in either direction.**
+
+- **On finding one** — during a QA pass, while building a feature, or while chasing something else —
+  write the entry **before** fixing it, and whether or not it will be fixed today. A bug you
+  discovered and silently repaired is a bug the next person cannot learn from; a bug you discovered
+  and left unwritten is one that will be re-found from scratch. If a change is blocked or
+  out of scope, the entry *is* the deliverable.
+- **On fixing one** — update the existing entry (⬜ → ✅) with what changed and which test now
+  guards it. Never delete an entry and never reuse an id: a bug that came back is worth more than
+  a bug that was erased, and round 2's **H9** is round 1's **M4** in a new file, which is only
+  visible because M4 was still there to compare against.
+- **Entry shape** (match the surrounding house style): **Where** (`file:line`), **Was** (the
+  mechanism, not the symptom), **Impact** (who sees what, with the real reproduction output pasted
+  in — every finding must be reproduced by running the code, never inferred from reading it),
+  **Fix direction**, **Guard to add**.
+- **IDs are unique across the whole file and never reused.** Severity is in the id — `C`ritical /
+  `H`igh / `M`edium / `L`ow — and a new finding continues the series (round 1 used C1–C5, H1–H4,
+  M1–M6, L1–L9, N1; round 2 starts at C6, H5, M7, L10).
+- **"Checked, no defect found" is also a deliverable.** Record what you audited and cleared, so the
+  next pass knows where not to spend its time — and so a later bug in that area is visibly a *gap in
+  the check*, not a gap in the effort.
+- Keep the top-of-file **Status** table honest: rounds, counts, open vs fixed, and the current
+  `pytest` result. A finding that is green under the suite must say so — that means the suite has a
+  hole, and the hole is the more useful fact.
 
 ## Build order (one tool at a time)
 
@@ -526,6 +597,147 @@ existing line: **display facts** (ship now, they're facts like RSI) vs **new mod
   `nifty500-v4` (28 features); the volume signals ship display-only (Steps 2–4). `test_ablation_bar`
   guards that they stay out of `FEATURE_COLUMNS`.
 
+### master-plan-v6 (Phases 1–2 DONE) — transparency + comparison
+
+- **Transparency (`get_methodology`, `orchestrator/methodology.py`).** The honest numbers already
+  existed — the walk-forward AUCs and the five rejected-input results in `train.py`'s comment
+  blocks, the 6m walk-forward **ECE ≈ 0.27**, the bull-regime **41%** directional accuracy — and
+  **none of it was reachable by the user**. `get_methodology()` takes no arguments and touches
+  nothing (no network, DB, or inference). It reads what it CAN live from the shipped `model.pkl`
+  (version, feature count, the 6m by-regime split) so a retrain can't leave the page stale, and
+  transcribes the measurement-run figures (ECE, ensemble WF-AUC) WITH the command that reproduces
+  each — the same check-it-yourself posture as hard-rule #2.
+  **The load-bearing part is the ROUTE, not the tool.** `router._CHITCHAT_RE` already matched "how
+  do you work" / "what can you do", so a question about our own accuracy was answered with **zero
+  tools exposed** — i.e. from Gemini's priors, the same failure as a guessed ticker or an invented
+  scope limit, on the one subject where confident-wrong is least forgivable. So `router.route`
+  checks `intent.is_methodology_question()` **before** the chitchat gate and exposes only
+  `get_methodology`. `intent`/`planner`/`router` all agree via a shared `methodology` question_type.
+  The classifier is built like `verify._FORECAST_PCT_RE`: a self-word ("you"/"this system") next to
+  a reliability-word ("accurate"/"trust"/"backtested"), both required — and a ticker-ish token vetoes
+  it, so "how accurate is your read on INFY?" keeps the full toolset (a wrong prune is worse than no
+  prune). **The band cut-points are deliberately NOT published** (only the ordered band names): a
+  lookup table would let any band be read back as a percentage, which hard-rule #1 and the 0.27 ECE
+  forbid. Static page at `/methodology` (renders `/methodology.json`, so it can't drift either).
+  `test_methodology.py` pins every published figure to its source and guards the routing.
+- **Show your work.** `ask_events` already collected each tool payload for `verify.py`'s number-audit
+  and discarded them; they now ride back on the answer envelope as `evidence` (and the SSE `done`
+  frame) for a collapsible per-answer expander. **Never persisted** — a `get_portfolio_overview`
+  payload is RLS-protected personal data and `interaction_log` is read by `/admin/traces`;
+  per-answer, in memory, back to the asker only.
+- **Comparison (`compare_symbols`).** Comparing N names used to be N single-symbol calls inside one
+  `MAX_TOOL_ITERATIONS` budget — a **correctness** bug, not just cost: run out of iterations and the
+  answer compares two of three with nothing admitting the third was dropped. `compare_symbols(2–5)`
+  batches the SAME cache-first fetchers (`get_fundamentals`, `get_value_score`, plus the candles
+  `get_prediction` reads) into one call — no new data source. Two guards carry over from the
+  single-symbol path and are the point: **every name is resolved before anything is fetched, and one
+  ambiguous/retired name refuses the WHOLE call** (comparing the four that resolved and dropping the
+  fifth is the multi-symbol form of answering about the wrong company); and **`company_name` is
+  stamped per ROW**, because `model._dispatch` only stamps a top-level `symbol` and a wrong-but-real
+  ticker returns a healthy row. **Facts only — no band, no ranking**: a band per name would be five
+  ranked forward-looking claims, i.e. a recommendation; `get_prediction` stays the only forward tool.
+  `_dispatch` now absorbs a top-level `symbols` list onto `trace["symbols"]` so a comparison titles
+  "INFY vs TCS", and `compare` stays OUT of `router.PRUNE_TYPES` (the follow-up usually needs the
+  other tools). `test_compare_symbols.py` guards the bounds, the refuse-don't-drop rule, per-row
+  `company_name`, and the no-band invariant.
+
+### master-plan-v6 · §3 (DONE) — user-defined alerts
+
+**`alerts` and `alert_rules` are two different objects, and merging them would break the shipped
+feed.** `alerts` (db/alerts.py) is the notification FEED the monitor GENERATES — already wired to
+the bell, badge, `mark_seen`, `/alerts`, and the SMTP digest. `alert_rules` (new table +
+`db/alert_rules.py`) is the CONDITIONS a user AUTHORS. The monitor evaluates rules and, when one
+trips, writes a row into `alerts` via the existing `create_alert` — so a fired rule lights up the
+same bell and email with no change to that side.
+
+- **Every rule is a FACT crossing a threshold** — `price_cross`, `rsi_threshold`, `volume_anomaly`,
+  `value_screen_change`, `portfolio_concentration`. NONE reference a band, `direction`, or
+  `rank_score`: "the AI thinks it's going up" is deliberately not a rule this system can hold
+  (hard-rule #3). `test_alert_rules.py` asserts a rule handed a scan row full of band/direction
+  never fires off it, and no fired message trips `verify.detect_forecast_percent`.
+- **UI-created ONLY — no LLM write tool.** A model-writable per-user table is the exact
+  prompt-injection surface `USER_SCOPED_TOOLS` exists to close. Rules come through the authenticated
+  `/alert-rules` endpoints (ownership-scoped by `user_id`, like `_guard_owned`), never a tool.
+- **No new fetches.** `market_scan` already carries `price`/`rsi_14`; `scan_one` already computes
+  volume-vs-20-day, so `volume_anomaly` costs ONE new persisted column (`market_scan.volume_ratio`,
+  written by `run_scan.py`), not a computation. `value_screen_change` calls cache-first
+  `get_value_score` and diffs against `alert_rules.state.last_passed`; `portfolio_concentration`
+  calls `get_portfolio_overview` server-side. `monitor.run_rules()` runs in the SAME cron stage as
+  `run()`, bounded to users-with-rules.
+- **Lifecycle:** a fired rule flips `active → triggered` and stops until the user re-arms it (no
+  daily spam for a price that stays across its level). The rule id is encoded into the alert `kind`
+  (`rule:{id}`), so two rules on one symbol don't collide under `alerts`'
+  `unique(user_id, symbol, kind, as_of_date)` and a fired rule is de-duped for the day.
+- **Un-migrated DB degrades, never crashes:** every new read (`alert_rules`, `volume_ratio`) is
+  wrapped, and `run_scan` retries its upsert without `volume_ratio` — the feature is simply dark
+  until `db/migrate_alert_rules.py` is applied. `evaluate_rule` is pure given its inputs, so the
+  whole fire/no-fire matrix is unit-tested with no DB.
+
+### master-plan-v6 · §4 (DONE) — mutual funds
+
+**A fund reuses the stock plumbing where it can and forks only where it must.** A fund is an
+`instruments` row (`instrument_type='mutual_fund'`, symbol `MF:<amfi_code>`) and its NAV history
+lives in `price_history` as `close` — so every cached-close reader (portfolio valuation,
+`_latest_close`) values it for free. `is_stock()` being an allowlist keeps funds out of every scan
+and universe read automatically. The fund-specific parts live in `fund_details` + three new modules.
+
+- **Data source (verified 2026-07-23):** the scheme NAME index is **AMFI's NAVAll.txt** (the
+  complete ~17.5k-scheme universe, cached once per process per day in `resolve_fund._amfi_index` —
+  mfapi.in's own `/search` is incomplete, e.g. it misses "SBI Blue Chip" outright). NAV **history**
+  (needed for CAGR) comes from **mfapi.in** `/mf/{code}`. `data_pipeline/ingest_funds.py` fetches,
+  writes a bounded NAV window to `price_history` (`close_source='amfi_nav'`), and stores metadata +
+  CAGRs in `fund_details`. Refresh runs in the existing `refresh_cached_symbols` (a `mutual_fund`
+  branch routes to the NAV fetcher, **never** yfinance).
+- **The PLAN is the resolution trap, sharper than a stock's.** "Parag Parikh Flexi Cap" is four
+  live schemes (Direct/Regular × Growth/IDCW) and Direct-vs-Regular is real money. `resolve_fund`
+  mirrors `resolve.py`'s accept-vs-refuse split: **different underlying funds → refuse and ask**
+  (`ambiguous`); **plans of ONE fund → resolve to the Direct-Growth default and NAME the plan**
+  (`plan_note` + `other_plans`), so a Regular-plan holder is told which plan the figures are for,
+  never silently misinformed. Matching is **whole-word** (`_exact_hits`), because a substring test
+  conflates "quant" with "quantum" and "Midcap" with "Large & Mid Cap" — the `_accept()` lesson in
+  fund form. An exact AMFI code never asks.
+- **Honesty guards are the feature, per `get_value_score`.** CAGRs are **computed** from the NAV
+  series (pure arithmetic, checkable) and **refuse to annualise** a series shorter than the horizon
+  (a 2-year-old fund has no 3y CAGR — `None`, not a guess). **Expense ratio is NOT published** by
+  the free feed, so it is always `not_evaluated` — never guessed, never a silent pass. Funds are
+  screened on cost + category-relative return, **NOT** Graham's stock criteria.
+- **Portfolio:** a fund is **valued** into the P&L totals but **held OUT of the single-stock HHI /
+  sector exposure** — a diversified basket is not one concentrated bet — and the payload says so
+  (`funds`, `funds_note`). Holdings-overlap detection ("your fund already holds Reliance") is
+  **out of scope and stated as such**: AMFI's NAV feed doesn't publish fund holdings.
+- **Un-migrated DB degrades:** no `fund_details` table → the fund still prices off its NAV in
+  `price_history`, just without CAGRs, until `db/migrate_funds.py` is applied. `test_funds.py`
+  (25 tests) covers resolution, CAGR maths, the honesty guards, and the portfolio split with no
+  network and no DB.
+
+### master-plan-v6 · §5 (MEASURED — REJECTED on its pre-registered bar) — volatility
+
+**Volatility was tested as a SECOND prediction target and did NOT clear the bar — but read the
+result before filing it next to the direction rejections, because it is a different animal.**
+`prediction_engine/volatility.py` is the reproducible harness (like `calibration.py` for the
+rejected per-regime work); `train.py --vol` runs it. Target: binary "is forward realized vol
+elevated?" (forward-h vol > 1.2× trailing-60d), so the existing ECE/isotonic machinery applies.
+
+- **The bar was pre-registered IN CODE before the run** (`BAR_MIN_FOLDS_WON=3`,
+  `BAR_REQUIRE_ECE_IMPROVEMENT=True`), because §5's ground rule — and the sector/volume mirages —
+  say the acceptance rule must be fixed in advance: beat the persistence baseline ("recent vol
+  predicts forward vol") on ≥3/4 walk-forward AUC folds AND on ECE, at BOTH horizons.
+- **Measured 2026-07-23:** the model wins **4/4 AUC folds at BOTH horizons** by wide margins
+  (+0.072 5d, +0.194 6m; 6m model AUC ≈ **0.74** vs the direction model's ~0.52). **5d also
+  improves ECE** (−0.008). **6m ECE gets worse** (+0.007). Bar requires ECE at both → **REJECT**.
+- **This is NOT "no signal" like the five direction candidates** — it is the strongest signal in
+  the project; volatility clustering is real and the model captures it decisively. What fails is
+  **6m calibration** (ranks turbulence well, but its stated 6m probabilities are slightly less
+  honest than the naive baseline's — the same "6m calibration is the broken part" pattern direction
+  shows). `test_volatility_bar.py` asserts the bar wasn't weakened, the verdict logic still rejects
+  the measured numbers, and volatility stays **UNWIRED**: no `vol_horizons` in `model.pkl`, no tool,
+  no band on `get_prediction`, and `label_vol_*` never in `FEATURE_COLUMNS`.
+- **Why 5d is NOT shipped despite passing cleanly:** shipping 5d-only *now* — after seeing which
+  horizon won — is the goalpost-move §5 forbids, and a 4/4 **single-seed** win is exactly what the
+  volume candidate showed before it evaporated under 3-seed decomposition. The honest route to a 5d
+  volatility band is a FRESH, 5d-scoped, multi-seed-confirmed pre-registration — well-motivated by
+  this result, and left as the documented next step rather than taken here.
+
 ## Stack (all free-tier)
 
 | Piece | Choice |
@@ -533,6 +745,7 @@ existing line: **display facts** (ship now, they're facts like RSI) vs **new mod
 | Prices | `yfinance` (`.NS`/`.BO` suffix) — see note below |
 | News | Free RSS / NewsAPI free tier |
 | Fundamentals | Screener.in |
+| Mutual funds | AMFI NAVAll.txt (scheme index) + mfapi.in (NAV history) — both free, no key (v6 §4) |
 | Database | Supabase (Postgres + pgvector) |
 | Features/model | `pandas-ta` + XGBoost |
 | Backtesting | `backtesting.py` |

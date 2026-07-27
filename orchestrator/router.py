@@ -69,6 +69,16 @@ def route(user_input: str, the_plan: dict | None = None) -> dict:
         None             → expose the full ACTIVE registry (full)
     """
     try:
+        # BEFORE the chitchat check, and that ordering is the entire point (master-plan-v6 §1).
+        # _CHITCHAT_RE already matches "how do you work" and "what can you do", so a question about
+        # our own accuracy was being answered with ZERO tools exposed — i.e. from the language
+        # model's priors. That is the same failure CLAUDE.md records for a guessed ticker and an
+        # invented scope limit: a confident answer with nothing behind it, about the one subject
+        # where being wrong is least forgivable. Route it to the tool that holds the real numbers.
+        if intent.is_methodology_question(user_input):
+            return {"mode": "methodology", "tools": frozenset({"get_methodology"}),
+                    "why": "about this system's own reliability — only get_methodology is needed"}
+
         if _is_chitchat(user_input):
             return {"mode": "chitchat", "tools": frozenset(),
                     "why": "greeting/meta — no market data needed"}

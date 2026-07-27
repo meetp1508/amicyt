@@ -869,7 +869,15 @@ if __name__ == "__main__":
     refetch = "--refetch" in argv                       # re-download raw OHLCV (slow, rare)
     rebuild = "--rebuild" in argv or refetch            # recompute features from raw (local)
 
-    if "--ablate" in argv:
+    if "--vol" in argv:                                   # v6 §5: volatility vs persistence baseline
+        from prediction_engine.volatility import add_vol_labels, compare_vol_models
+
+        data = build_dataset(force=rebuild, refetch=refetch)
+        raw = build_raw(force=refetch)
+        labels = add_vol_labels(raw)
+        merged = data.merge(labels, on=["symbol", "date"], how="inner")
+        compare_vol_models(merged)
+    elif "--ablate" in argv:
         ablate(build_dataset(force=rebuild, refetch=refetch))
     elif "--compare-models" in argv:                     # v4: ensemble vs the single XGBoost
         fs = next((a.split("=", 1)[1] for a in argv if a.startswith("--features=")), "baseline")

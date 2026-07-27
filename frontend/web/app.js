@@ -160,6 +160,10 @@
     scan_market: 'Scanning the market',
     get_sector_overview: 'Reviewing the sector',
     get_portfolio_overview: 'Reviewing your portfolio',
+    get_methodology: 'Checking my own track record',
+    compare_symbols: 'Comparing side by side',
+    get_fund_overview: 'Looking up the fund',
+    suggest_funds: 'Finding funds to research',
   };
 
   // One SSE progress event → the line of text we show for it (null = show nothing new).
@@ -207,11 +211,39 @@
     scrollDown();
   }
 
-  function fillAssistant(row, { answer, tools_called, plan, interaction_id, feedback_token, feedback }) {
+  // "Show your work" (master-plan-v6 §1): the raw tool payloads this answer was checked against.
+  // verify.py already re-audits every number in the answer against exactly these; rendering them
+  // lets the reader do the same check by hand instead of taking our word for it.
+  //
+  // Collapsed by default and escaped, never markdown-rendered: these payloads carry third-party
+  // text (news headlines, company names) and must not be able to inject markup into the page.
+  function evidenceBlock(evidence) {
+    if (!evidence || !evidence.length) return null;
+    const box = document.createElement('details');
+    box.className = 'mt-3 text-[13px] border-t border-[#ECEEF1] dark:border-[#1C222B] pt-2.5';
+    const items = evidence.map((e) => {
+      const sym = e.args && (e.args.symbol || (e.args.symbols || []).join(', '));
+      const head = (TOOL_LABELS[e.tool] || e.tool) + (sym ? ` · ${sym}` : '');
+      let json = '';
+      try { json = JSON.stringify(e.result, null, 2); } catch { json = String(e.result); }
+      return `<div class="mt-2">
+        <div class="font-medium text-ink-muted">${esc(head)}</div>
+        <pre class="mt-1 max-h-64 overflow-auto scroll-thin rounded-lg bg-[#F7F8FA] dark:bg-[#0B0E12] border border-[#ECEEF1] dark:border-[#1C222B] p-2.5 text-[11.5px] leading-relaxed font-mono whitespace-pre">${esc(json)}</pre>
+      </div>`;
+    }).join('');
+    box.innerHTML =
+      `<summary class="cursor-pointer text-xs text-ink-faint hover:text-brand transition-colors select-none">Show the data behind this answer (${evidence.length})</summary>
+       <div class="mt-1">${items}</div>`;
+    return box;
+  }
+
+  function fillAssistant(row, { answer, tools_called, plan, interaction_id, feedback_token, feedback, evidence }) {
     const steps = $('.msg-steps', row);
     if (steps) steps.remove();   // the checklist is ephemeral — the answer replaces it
     const body = $('.msg-body', row);
     body.innerHTML = renderMd(answer);
+    const work = evidenceBlock(evidence);
+    if (work) body.after(work);
     const meta = $('.msg-meta', row);
     meta.classList.remove('hidden');
     meta.classList.add('flex');
@@ -858,8 +890,125 @@
       await fetch(API + '/alerts/seen', { method: 'POST' });  // mark read on open
       els.alertsBadge.classList.add('hidden');
     } catch { renderAlerts([]); }
+    loadRules();
   }
   function closeAlerts() { al.root.classList.add('hidden'); }
+
+  // ── user-defined alert rules (v6 §3) ──────────────────────────────────────────────────────
+  const ruleForm = $('#rule-form');
+  const RULE_LABELS = {
+    price_cross: 'Price', rsi_threshold: 'RSI', volume_anomaly: 'Volume',
+    value_screen_change: 'Value screen', portfolio_concentration: 'Concentration',
+  };
+
+  // A rule as a short human sentence, mirroring what the monitor will actually check.
+  function ruleSummary(r) {
+    const c = r.condition || {};
+    if (r.rule_type === 'price_cross') return `${r.symbol} price ${c.direction} ₹${c.level}`;
+    if (r.rule_type === 'rsi_threshold') return `${r.symbol} RSI ${c.direction} ${c.level}`;
+    if (r.rule_type === 'volume_anomaly') return `${r.symbol} volume ≥ ${c.ratio}× average`;
+    if (r.rule_type === 'value_screen_change') return `${r.symbol} value-screen score changes`;
+    if (r.rule_type === 'portfolio_concentration')
+      return `Portfolio ${c.metric === 'hhi' ? 'HHI' : 'top holding'} ≥ ${c.level}`;
+    return `${RULE_LABELS[r.rule_type] || r.rule_type}`;
+  }
+
+  function renderRules(list) {
+    const box = $('#rules-list');
+    if (!list.length) { box.innerHTML = ''; return; }
+    box.innerHTML = list.map((r) => {
+      const fired = r.status === 'triggered';
+      return `<div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#F7F8FA] dark:bg-[#12171E] border border-[#ECEEF1] dark:border-[#1C222B]">
+        <span class="flex-1 text-xs ${fired ? 'text-ink-faint line-through' : 'text-ink dark:text-[#E6E9EE]'}">${esc(ruleSummary(r))}</span>
+        ${fired ? `<button class="rule-rearm text-[11px] font-semibold text-brand hover:underline" data-id="${r.id}">re-arm</button>` : ''}
+        <button class="rule-del shrink-0 w-6 h-6 grid place-items-center rounded-md text-ink-faint hover:text-down transition" data-id="${r.id}" aria-label="Delete rule"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('.rule-del').forEach((b) =>
+      (b.onclick = async () => { await delRule(b.dataset.id); }));
+    box.querySelectorAll('.rule-rearm').forEach((b) =>
+      (b.onclick = async () => {
+        try { await fetch(`${API}/alert-rules/${b.dataset.id}/reactivate`, { method: 'POST' }); } catch {}
+        loadRules();
+      }));
+    refreshIcons();
+  }
+
+  async function loadRules() {
+    if (!auth.logged_in) { renderRules([]); return; }
+    try {
+      const r = await fetch(API + '/alert-rules');
+      renderRules(r.ok ? (await r.json()).rules || [] : []);
+    } catch { renderRules([]); }
+  }
+
+  async function delRule(id) {
+    try { await fetch(`${API}/alert-rules/${id}`, { method: 'DELETE' }); } catch {}
+    loadRules();
+  }
+
+  // Show only the inputs a given rule type actually uses, and hint what it does.
+  function syncRuleForm() {
+    const t = $('#rule-type').value;
+    const isPortfolio = t === 'portfolio_concentration';
+    const usesDirection = t === 'price_cross' || t === 'rsi_threshold';
+    const usesLevel = t !== 'value_screen_change';
+    $('#rule-symbol').classList.toggle('hidden', isPortfolio);
+    $('#rule-direction').classList.toggle('hidden', !usesDirection);
+    $('#rule-metric').classList.toggle('hidden', !isPortfolio);
+    $('#rule-level').classList.toggle('hidden', !usesLevel);
+    const hints = {
+      price_cross: 'Notifies once when the last cached close is above/below your level.',
+      rsi_threshold: 'RSI(14). e.g. above 70 (overbought) or below 30 (oversold).',
+      volume_anomaly: 'Fires when a day’s volume is at least N× its 20-day average.',
+      value_screen_change: 'Fires when the Graham defensive pass count changes for this stock.',
+      portfolio_concentration: 'Fires when your whole-book concentration reaches your level.',
+    };
+    $('#rule-hint').textContent = hints[t] || '';
+  }
+  $('#rule-type').addEventListener('change', syncRuleForm);
+  syncRuleForm();
+
+  ruleForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const t = $('#rule-type').value;
+    const err = $('#rule-error');
+    err.classList.add('hidden');
+    const condition = {};
+    let symbol = null;
+    if (t === 'portfolio_concentration') {
+      condition.metric = $('#rule-metric').value;
+      condition.level = parseFloat($('#rule-level').value);
+    } else {
+      symbol = $('#rule-symbol').value.trim();
+      if (t === 'value_screen_change') {
+        // no condition fields
+      } else if (t === 'volume_anomaly') {
+        condition.ratio = parseFloat($('#rule-level').value);
+      } else {
+        condition.direction = $('#rule-direction').value;
+        condition.level = parseFloat($('#rule-level').value);
+      }
+    }
+    try {
+      const r = await fetch(API + '/alert-rules', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rule_type: t, condition, symbol }),
+      });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        err.textContent = d.detail || 'Could not create that rule.';
+        err.classList.remove('hidden');
+        return;
+      }
+      ruleForm.reset();
+      syncRuleForm();
+      loadRules();
+    } catch {
+      err.textContent = 'Could not reach the server.';
+      err.classList.remove('hidden');
+    }
+  });
 
   els.alertsBtn.addEventListener('click', openAlerts);
   $('#alerts-close').onclick = closeAlerts;

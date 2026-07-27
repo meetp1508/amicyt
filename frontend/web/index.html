@@ -125,6 +125,9 @@
         <a id="open-portfolio" class="nav-item" style="display:none"><i data-lucide="briefcase" class="w-4 h-4"></i> Portfolio</a>
         <!-- Opportunities: public market scan, no login needed -->
         <a id="open-opportunities" class="nav-item"><i data-lucide="radar" class="w-4 h-4"></i> Opportunities</a>
+        <!-- How it works: the real measured accuracy. A plain link, not a modal — it should be
+             readable (and linkable) by someone who hasn't asked us anything yet. -->
+        <a href="/methodology" class="nav-item"><i data-lucide="shield-check" class="w-4 h-4"></i> How it works</a>
       </nav>
 
       <!-- recent (real saved chats — signed-in users only) -->
@@ -345,10 +348,47 @@
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
 
-      <h2 class="text-2xl font-bold tracking-tight">Portfolio alerts</h2>
-      <p class="text-ink-muted text-sm mt-1.5 mb-4">Technical heads-ups on your holdings, generated daily from real indicators. Analysis, not advice.</p>
+      <h2 class="text-2xl font-bold tracking-tight">Alerts</h2>
+      <p class="text-ink-muted text-sm mt-1.5 mb-4">Technical heads-ups on your holdings, plus any levels you set. Generated daily from real indicators — analysis, not advice.</p>
 
       <div id="alerts-list" class="space-y-2"></div>
+
+      <!-- ── your alert rules (v6 §3) ────────────────────────────────────────────── -->
+      <div class="mt-6 pt-5 border-t border-[#ECEEF1] dark:border-[#1C222B]">
+        <h3 class="text-sm font-semibold tracking-tight mb-1">Your alert rules</h3>
+        <p class="text-xs text-ink-muted mb-3">Get notified when a fact crosses a level you set. Every rule is a threshold on a real number — never a prediction.</p>
+
+        <div id="rules-list" class="space-y-1.5 mb-3"></div>
+
+        <form id="rule-form" class="space-y-2">
+          <div class="flex gap-2">
+            <select id="rule-type" class="flex-1 h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition">
+              <option value="price_cross">Price crosses a level</option>
+              <option value="rsi_threshold">RSI crosses a level</option>
+              <option value="volume_anomaly">Volume spike</option>
+              <option value="value_screen_change">Value-screen score changes</option>
+              <option value="portfolio_concentration">Portfolio concentration</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap gap-2 items-center">
+            <input id="rule-symbol" type="text" placeholder="Symbol (e.g. RELIANCE)"
+                   class="flex-1 min-w-[120px] h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition" />
+            <select id="rule-direction" class="h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition">
+              <option value="above">above</option>
+              <option value="below">below</option>
+            </select>
+            <select id="rule-metric" class="hidden h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition">
+              <option value="hhi">HHI (0–10000)</option>
+              <option value="top_holding_pct">Top holding %</option>
+            </select>
+            <input id="rule-level" type="number" step="any" placeholder="Level"
+                   class="w-28 h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition" />
+          </div>
+          <p id="rule-hint" class="text-xs text-ink-faint"></p>
+          <p id="rule-error" class="hidden text-xs text-down"></p>
+          <button type="submit" id="rule-submit" class="h-10 px-4 rounded-lg bg-brand hover:bg-brand-hover text-white text-sm font-semibold transition-colors">Add rule</button>
+        </form>
+      </div>
     </div>
   </div>
 

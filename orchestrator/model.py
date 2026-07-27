@@ -24,6 +24,8 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
 
+from data_pipeline.resolve import company_name
+
 from . import memory, planner, router, verify
 from .tools import ACTIVE_DECLARATIONS, ACTIVE_REGISTRY, USER_SCOPED_TOOLS
 
@@ -209,19 +211,36 @@ def _dispatch(name: str, args: dict, trace: dict | None = None,
             result = fn(**call_args)
         except Exception as e:  # surface the failure to the model rather than crashing
             result = {"error": f"{name} failed: {e}"}
+    # Tell the model WHICH company it just got, not merely which ticker. A wrong-but-real
+    # ticker ("SBI Funds" guessed as SBIN) returns a completely healthy payload, so nothing
+    # else in it can betray a mis-resolution. Stamped here rather than in each tool so every
+    # per-symbol tool and every return path — including the error ones — carries it.
+    if isinstance(result, dict) and "company_name" not in result:
+        symbol = result.get("symbol")
+        if isinstance(symbol, str) and symbol:
+            if (resolved_name := company_name(symbol)):
+                result["company_name"] = resolved_name
     if trace is not None:
         trace["tool_timings"].append({
             "tool": name,
             "ms": round((time.perf_counter() - started) * 1000, 1),
             "ok": not (isinstance(result, dict) and "error" in result),
         })
-        # The CANONICAL symbol this turn was actually about, straight from the tool that fetched
-        # it — resolve_symbol() has already turned "hcl tech" into HCLTECH. Every per-symbol tool
-        # returns it at the top level; scan_market and the portfolio tools don't, which is exactly
-        # right (a screen is not "about" whichever stock it happened to list first).
-        resolved = result.get("symbol") if isinstance(result, dict) else None
-        if isinstance(resolved, str) and resolved and resolved not in trace["symbols"]:
-            trace["symbols"].append(resolved)
+        # The CANONICAL symbol(s) this turn was actually about, straight from the tool that fetched
+        # them — resolve_symbol() has already turned "hcl tech" into HCLTECH. A per-symbol tool
+        # returns one at the top level as `symbol`; compare_symbols (v6 §2) resolves several and
+        # returns them as `symbols`. Both feed titles.make_title, which is why a comparison must
+        # contribute ALL its names — titling "INFY vs TCS" after only the first would be the same
+        # wrong-subject bug titles.py already guards against. scan_market and the portfolio tools
+        # return neither, which is right: a screen is not "about" whichever stock it listed first.
+        if isinstance(result, dict):
+            resolved_syms = result.get("symbols")
+            if not isinstance(resolved_syms, list):
+                one = result.get("symbol")
+                resolved_syms = [one] if isinstance(one, str) and one else []
+            for sym in resolved_syms:
+                if isinstance(sym, str) and sym and sym not in trace["symbols"]:
+                    trace["symbols"].append(sym)
     return result
 
 
@@ -327,12 +346,21 @@ def ask_events(user_input: str, history: list[dict] | None = None,
     contents.append(types.Content(role="user", parts=[types.Part(text=user_input)]))
     tools_called: list[str] = []
     tool_results: list = []   # raw results, for the reflection number-audit
+    # The same payloads, paired with the tool that produced them, for the UI's "show your work"
+    # (master-plan-v6 §1). verify.review() already re-checks every number in the answer against
+    # these; this makes the thing it checked against VISIBLE, so the user can do it too.
+    #
+    # NOT PERSISTED, deliberately. A get_portfolio_overview payload is the user's real holdings,
+    # and interaction_log is read by /admin/traces — writing evidence there would move personal
+    # data out of the RLS-protected tables that exist to hold it. Per-answer, in memory, back to
+    # the person who asked and nobody else.
+    evidence: list[dict] = []
 
     def _done(answer: str, audit: dict | None = None) -> dict:
         """Stamp the wall-clock latency and return ask_traced's standard envelope."""
         trace["total_latency_ms"] = round((time.perf_counter() - started) * 1000)
         return {"answer": answer, "tools_called": tools_called, "audit": audit,
-                "plan": the_plan.get("steps"), "trace": trace}
+                "plan": the_plan.get("steps"), "trace": trace, "evidence": evidence}
 
     def _final(answer: str) -> dict:
         """Reflection pass: audit numbers vs tool outputs, enforce the forecast-% rule."""
@@ -373,6 +401,7 @@ def ask_events(user_input: str, history: list[dict] | None = None,
                 yield {"type": "tool_end", "tool": call.name,
                        "ok": not (isinstance(result, dict) and "error" in result)}
                 tool_results.append(result)
+                evidence.append({"tool": call.name, "args": args, "result": result})
                 contents.append(types.Content(
                     role="user",
                     parts=[types.Part.from_function_response(

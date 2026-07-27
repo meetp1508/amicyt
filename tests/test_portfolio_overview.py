@@ -74,7 +74,8 @@ def test_the_overlapping_sector_bet_is_named(book):
     assert top["sector"] == "IT"
     assert top["holdings"] == 3
     assert top["weight_pct"] == pytest.approx(66.67, abs=0.01)
-    assert any("3 of 4 holdings are IT" in s for s in out["overlapping_sector_bets"])
+    # v6 §4: the overlap is now stated over the STOCK sleeve (funds are excluded from concentration).
+    assert any("3 of 4 stocks are IT" in s for s in out["overlapping_sector_bets"])
 
 
 def test_an_unvaluable_holding_is_reported_not_dropped(book):

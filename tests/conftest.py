@@ -83,6 +83,14 @@ class _Query:
         self._rows = [r for r in self._rows if r.get(col) in vals]
         return self
 
+    def lte(self, col, val):
+        self._rows = [r for r in self._rows if r.get(col) is not None and r.get(col) <= val]
+        return self
+
+    def gte(self, col, val):
+        self._rows = [r for r in self._rows if r.get(col) is not None and r.get(col) >= val]
+        return self
+
     def ilike(self, col, val):
         needle = str(val).lower()
         self._rows = [r for r in self._rows if str(r.get(col) or "").lower() == needle]

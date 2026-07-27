@@ -14,6 +14,7 @@ import os
 import sys
 import traceback
 
+from data_pipeline.backfill_names import main as backfill_names
 from data_pipeline.ingest_prices import ensure_market_indices, refresh_cached_symbols
 from db.client import get_supabase
 from prediction_engine.evaluate import backfill_outcomes
@@ -51,6 +52,11 @@ def main() -> None:
     # v4: the market frame (Nifty 50 + India VIX) is a cached instrument like any other now, so it
     # must exist BEFORE the refresh/scan that read it. Idempotent — creates on first run only.
     _stage("Market indices", lambda: f"{ensure_market_indices()} rows written")
+    # Names for any instrument that still lacks one. This is what lets a tool payload say WHICH
+    # company it resolved to, so the model can catch itself answering about the wrong one. Out of
+    # band on purpose — resolving names in the request path rate-limits Screener (see
+    # resolve.backfill_name). Bounded per run: normally a no-op costing one query.
+    _stage("Company names", lambda: f"{backfill_names(apply=True, limit=40)} name(s) written")
     rows = refresh_cached_symbols()
     print(f"Refreshed prices: {rows} rows written.")
     # Loop 2: prices are now fresh, so fill in any prediction outcomes that have matured.
