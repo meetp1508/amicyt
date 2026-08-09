@@ -1,0 +1,58 @@
+# Build context excludes. Two things matter here and both are load-bearing:
+#
+#  1. SIZE. `.venv/` is 1.9 GB and `prediction_engine/data/` is 258 MB of local training parquet
+#     (gitignored, rebuilt by `train.py --refetch`). Neither belongs in an image whose whole job is
+#     to serve `backend.main:app`. Without these two lines the build context alone is >2 GB.
+#  2. SECRETS. `.env` and `.streamlit/secrets.toml` must never be baked into a layer — an image
+#     layer is readable by anyone who can pull the image, and `AUTH_SECRET` forges sessions for
+#     ANY account (see backend/auth.py). Secrets are injected at RUN time via `env_file:`.
+#
+# What is deliberately NOT excluded, because the app reads it at runtime:
+#   orchestrator/system_prompt.md     — the system prompt IS the model (CLAUDE.md)
+#   prediction_engine/model.pkl       — 1.4 MB; get_prediction fails without it
+#   prediction_engine/*.csv           — training/scan universes
+#   data_pipeline/*.csv               — scan_universe.csv + sector_indices.csv (network-free reads)
+#   frontend/web/**                   — the UI FastAPI mounts at /
+# There is no blanket `*.md` rule on purpose: it would drop system_prompt.md and the app would
+# not boot.
+
+# --- virtualenvs / local training cache ---
+.venv/
+venv/
+env/
+prediction_engine/data/
+
+# --- secrets ---
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# --- vcs ---
+# `.github/` is deliberately NOT excluded: tests/test_ops_ui.py reads
+# .github/workflows/daily_pipeline.yml to assert the cron still passes SUPABASE_SERVICE_KEY, so
+# dropping it breaks collection of the whole suite (`docker compose run --rm tests`). It is 2.5 KB.
+.git/
+.gitignore
+
+# --- python bytecode / tool caches ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# --- large source material, not used by any code path ---
+*.pdf
+Amicyt.png
+
+# --- docker's own files (a container never rebuilds itself) ---
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# --- os / editor noise ---
+.DS_Store
+*.log
+*.swp

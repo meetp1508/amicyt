@@ -65,6 +65,11 @@
     .prose-msg table { display: block; overflow-x: auto; border-collapse: collapse; margin: .4rem 0 .7rem; font-size: .9em; max-width: 100%; }
     .prose-msg th, .prose-msg td { border: 1px solid rgba(120,120,130,.22); padding: .3rem .6rem; text-align: left; white-space: nowrap; }
     .prose-msg th { font-weight: 600; background: rgba(120,120,130,.08); }
+    /* The evidence panel's key/value tables are NOT prose tables — the gridded borders above are
+       for a fundamentals table inside an answer, and applied here they read as a spreadsheet. */
+    .prose-msg .data-table { display: table; width: 100%; margin: 0; font-size: 13px; }
+    .prose-msg .data-table td { border: 0; padding: .15rem .5rem .15rem 0; }
+    .prose-msg .data-table td:last-child { text-align: right; white-space: normal; }
     /* Auto-growing composer textarea */
     #prompt { scrollbar-width: thin; }
     #prompt::-webkit-scrollbar { width: 6px; }
@@ -90,11 +95,44 @@
     @media (prefers-reduced-motion: reduce) {
       .step-live .step-icon::after, .step-live .step-text, .typing span { animation: none }
     }
+    /* ── answer reveal ───────────────────────────────────────────────────────────────────────
+       The answer text is NEVER streamed from the server (verify.review rewrites it post-hoc, so
+       partial text could contradict the final answer). This reveals the ALREADY-FINAL,
+       already-verified string block by block — display only, so it cannot say anything the
+       finished answer doesn't. A caret marks the still-arriving edge. */
+    .revealing > *:last-child::after {
+      content: ''; display: inline-block; width: 2px; height: 1.05em; margin-left: 2px;
+      background: currentColor; opacity: .5; vertical-align: text-bottom;
+      animation: caret 1s steps(2) infinite;
+    }
+    @keyframes caret { 0%,49% { opacity:.5 } 50%,100% { opacity:0 } }
+    /* ── inline charts (facts, drawn from the same payloads the answer cites) ─────────────── */
+    .fact-card { border: 1px solid rgba(120,120,130,.20); border-radius: 12px; padding: .6rem .75rem;
+                 background: rgba(120,120,130,.045); }
+    .spark-line { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round;
+                  stroke-linecap: round; vector-effect: non-scaling-stroke; }
+    .spark-ma   { fill: none; stroke-width: 1.1; stroke-dasharray: 3 3; opacity: .75;
+                  vector-effect: non-scaling-stroke; }
+    .gauge-track { stroke: rgba(120,120,130,.22); }
+    /* ── per-answer follow-ups + feedback reasons ────────────────────────────────────────── */
+    .followup { font-size: 13px; line-height: 1.2; padding: .38rem .7rem; border-radius: 999px;
+                border: 1px solid rgba(120,120,130,.28); color: inherit; transition: .15s;
+                background: transparent; }
+    .followup:hover { border-color: #2563EB; color: #2563EB; }
+    .dark .followup:hover { color: #7ea6ff; border-color: #7ea6ff; }
+    .reason-chip { font-size: 12px; padding: .25rem .55rem; border-radius: 999px;
+                   border: 1px solid rgba(120,120,130,.28); transition: .15s; }
+    .reason-chip:hover { border-color: #D33A2C; color: #D33A2C; }
+    @media (prefers-reduced-motion: reduce) { .revealing > *:last-child::after { animation: none } }
   </style>
 </head>
 
 <body class="font-sans bg-white text-ink dark:bg-[#0E1116] dark:text-[#E6E9EE] antialiased">
-  <div class="flex h-screen overflow-hidden">
+  <!-- BUGS L14: `h-screen` is 100vh, which mobile Safari does NOT shrink when the on-screen
+       keyboard opens — it pushed the composer (the app's only input) under the keyboard.
+       `h-[100dvh]` tracks the dynamic viewport; `h-screen` stays as the fallback for browsers
+       without dvh, and the later utility wins wherever it is supported. -->
+  <div class="flex h-screen h-[100dvh] overflow-hidden">
 
     <!-- mobile drawer backdrop (below the sidebar, above the app) -->
     <div id="sidebar-backdrop" class="hidden md:hidden fixed inset-0 z-[55] bg-black/40 backdrop-blur-[1px]"></div>
@@ -122,9 +160,9 @@
         <a class="nav-item active"><i data-lucide="message-square" class="w-4 h-4"></i> Chat</a>
         <!-- Portfolio: real feature, signed-in users only (shown by JS in renderAuth).
              Hidden via inline style — `.hidden` can't beat `.nav-item`'s @apply display:flex. -->
-        <a id="open-portfolio" class="nav-item" style="display:none"><i data-lucide="briefcase" class="w-4 h-4"></i> Portfolio</a>
+        <button type="button" id="open-portfolio" class="nav-item w-full text-left" style="display:none"><i data-lucide="briefcase" class="w-4 h-4"></i> Portfolio</button>
         <!-- Opportunities: public market scan, no login needed -->
-        <a id="open-opportunities" class="nav-item"><i data-lucide="radar" class="w-4 h-4"></i> Opportunities</a>
+        <button type="button" id="open-opportunities" class="nav-item w-full text-left"><i data-lucide="radar" class="w-4 h-4"></i> Opportunities</button>
         <!-- How it works: the real measured accuracy. A plain link, not a modal — it should be
              readable (and linkable) by someone who hasn't asked us anything yet. -->
         <a href="/methodology" class="nav-item"><i data-lucide="shield-check" class="w-4 h-4"></i> How it works</a>
@@ -141,7 +179,8 @@
     </aside>
 
     <!-- ===================== MAIN ===================== -->
-    <main class="flex-1 flex flex-col min-w-0">
+    <!-- `relative` anchors the floating "jump to latest" pill over the message list. -->
+    <main class="flex-1 flex flex-col min-w-0 relative">
 
       <!-- top bar: hamburger (mobile) + market ticker + theme toggle (top-right) -->
       <div class="shrink-0 flex items-center h-12 border-b border-[#E6E8EB] dark:border-[#262D37] pr-3 md:pr-5">
@@ -158,13 +197,17 @@
           <span id="alerts-badge" class="hidden absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-down text-white text-[10px] font-bold grid place-items-center leading-none"></span>
         </button>
         <div class="shrink-0 flex items-center gap-0.5 p-1 rounded-lg bg-[#EDEFF2] dark:bg-[#12171E]">
-          <button data-theme="light" class="theme-btn w-8 h-7 rounded-md grid place-items-center" title="Light" aria-label="Light theme"><i data-lucide="sun" class="w-4 h-4"></i></button>
-          <button data-theme="dark" class="theme-btn w-8 h-7 rounded-md grid place-items-center" title="Dark" aria-label="Dark theme"><i data-lucide="moon" class="w-4 h-4"></i></button>
+          <button data-theme="light" aria-pressed="true" class="theme-btn w-8 h-7 rounded-md grid place-items-center" title="Light" aria-label="Light theme"><i data-lucide="sun" class="w-4 h-4"></i></button>
+          <button data-theme="dark" aria-pressed="false" class="theme-btn w-8 h-7 rounded-md grid place-items-center" title="Dark" aria-label="Dark theme"><i data-lucide="moon" class="w-4 h-4"></i></button>
         </div>
       </div>
 
-      <!-- messages -->
-      <div id="messages" class="flex-1 overflow-y-auto scroll-thin px-4 md:px-8">
+      <!-- messages
+           aria-live="polite": the answer arrives asynchronously and replaces a progress
+           checklist, so without this a screen reader is never told an answer exists at all.
+           "polite" (not "assertive") so it waits for a pause instead of cutting the user off. -->
+      <div id="messages" role="log" aria-live="polite" aria-relevant="additions text"
+           aria-label="Conversation" class="flex-1 overflow-y-auto scroll-thin px-4 md:px-8">
         <div class="max-w-3xl mx-auto py-8">
           <!-- empty state -->
           <div id="empty-state" class="text-center pt-[14vh] pb-[6vh]">
@@ -176,6 +219,13 @@
         </div>
       </div>
 
+      <!-- Jump to latest (BUGS M20): shown only when a new message lands while the reader has
+           scrolled away. The answer no longer chases them down the page; this offers the trip. -->
+      <button id="jump-latest"
+              class="hidden absolute left-1/2 -translate-x-1/2 bottom-[104px] z-20 h-8 pl-3 pr-3.5 rounded-full bg-white dark:bg-[#161B22] border border-[#E1E4E8] dark:border-[#2A313B] shadow-soft text-xs font-semibold text-ink-muted hover:text-brand hover:border-brand transition-colors flex items-center gap-1.5">
+        <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i> Jump to latest
+      </button>
+
       <!-- composer -->
       <div class="shrink-0 px-4 md:px-8 pb-3 pt-1 bg-white dark:bg-[#0E1116]">
         <div class="max-w-3xl mx-auto">
@@ -185,7 +235,7 @@
           <form id="composer" class="relative">
             <textarea id="prompt" rows="1" autocomplete="off"
               placeholder="Ask about a stock, index or your portfolio…"
-              class="block w-full pl-5 pr-14 py-3.5 rounded-[24px] resize-none max-h-[180px] overflow-y-auto bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-[15px] leading-relaxed placeholder:text-ink-faint outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 transition"></textarea>
+              class="block w-full pl-5 pr-14 py-3.5 rounded-[24px] resize-none max-h-[180px] overflow-hidden bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-[15px] leading-relaxed placeholder:text-ink-faint outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 transition"></textarea>
             <button id="send" type="submit" aria-label="Send"
               class="absolute right-2.5 bottom-2 w-9 h-9 rounded-full bg-brand hover:bg-brand-hover disabled:bg-ink-faint disabled:opacity-60 text-white grid place-items-center transition-colors">
               <i data-lucide="arrow-up" class="w-[18px] h-[18px]"></i>
@@ -198,7 +248,7 @@
   </div>
 
   <!-- ===================== LOGIN MODAL ===================== -->
-  <div id="login-modal" class="hidden fixed inset-0 z-[200] flex items-center justify-center p-4">
+  <div id="login-modal" role="dialog" aria-modal="true" aria-label="Log in or sign up" class="hidden fixed inset-0 z-[200] flex items-center justify-center p-4">
     <div id="login-backdrop" class="absolute inset-0 bg-black/40 backdrop-blur-[2px]"></div>
     <div class="relative w-full max-w-[420px] rounded-2xl bg-white dark:bg-[#161B22] shadow-2xl border border-[#E6E8EB] dark:border-[#262D37] p-7 animate-fade-up">
       <button id="login-close" class="absolute top-4 right-4 w-8 h-8 grid place-items-center rounded-lg text-ink-faint hover:bg-black/[.05] dark:hover:bg-white/[.06] transition" aria-label="Close">
@@ -244,7 +294,7 @@
   </div>
 
   <!-- ===================== PORTFOLIO MODAL ===================== -->
-  <div id="portfolio-modal" class="hidden fixed inset-0 z-[200] flex items-center justify-center p-4">
+  <div id="portfolio-modal" role="dialog" aria-modal="true" aria-label="Your portfolio" class="hidden fixed inset-0 z-[200] flex items-center justify-center p-4">
     <div id="portfolio-backdrop" class="absolute inset-0 bg-black/40 backdrop-blur-[2px]"></div>
     <div class="relative w-full max-w-[480px] max-h-[90vh] overflow-y-auto scroll-thin rounded-2xl bg-white dark:bg-[#161B22] shadow-2xl border border-[#E6E8EB] dark:border-[#262D37] p-7 animate-fade-up">
       <button id="portfolio-close" class="absolute top-4 right-4 w-8 h-8 grid place-items-center rounded-lg text-ink-faint hover:bg-black/[.05] dark:hover:bg-white/[.06] transition" aria-label="Close">
@@ -252,7 +302,7 @@
       </button>
 
       <h2 class="text-2xl font-bold tracking-tight">Your portfolio</h2>
-      <p class="text-ink-muted text-sm mt-1.5 mb-5">Saved holdings &amp; preferences personalise every answer — the assistant knows your cost basis, risk and horizon without you restating them.</p>
+      <p class="text-ink-muted text-sm mt-1.5 mb-5">Saved holdings personalise every answer — the assistant knows your cost basis without you restating it. Give each holding <span class="font-medium text-ink-muted">its own horizon and risk</span>: a swing trade isn't a five-year hold, and the analysis shouldn't treat them alike.</p>
 
       <!-- holdings list (rendered by JS) -->
       <div class="text-[11px] font-semibold tracking-[0.08em] text-ink-faint uppercase mb-2">Holdings</div>
@@ -261,7 +311,13 @@
       <!-- add / edit holding -->
       <form id="holding-form" class="mb-6">
         <div class="flex flex-wrap gap-2">
-          <input id="h-symbol" type="text" placeholder="Symbol (e.g. RELIANCE)" required
+          <!-- A picker, not a free-text box: nobody remembers that Bajaj Finserv is BAJAJFINSV,
+               and what was typed used to be stored verbatim when it resolved to nothing. The
+               listbox itself lives at the end of <body> (see #symbol-suggest) — this panel is
+               `overflow-y-auto`, which would clip a dropdown positioned inside it. -->
+          <input id="h-symbol" type="text" placeholder="Search a stock or fund…" required
+                 autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list"
+                 aria-controls="symbol-suggest"
                  class="flex-1 min-w-[130px] h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 transition" />
           <input id="h-qty" type="number" step="any" min="0" placeholder="Qty"
                  class="w-20 h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 transition" />
@@ -269,20 +325,47 @@
                  class="w-24 h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 transition" />
           <button type="submit" id="h-submit" class="h-10 px-4 rounded-lg bg-brand hover:bg-brand-hover text-white text-sm font-semibold transition-colors">Add</button>
         </div>
+        <!-- Names the company/scheme behind the symbol now in the box. The symbol alone can't show
+             a mis-pick, and 'MF:122639' can't be read at all. -->
+        <p id="h-symbol-picked" class="hidden mt-1.5 text-xs text-ink-muted"></p>
+        <p id="h-error" class="hidden mt-1.5 text-xs text-down"></p>
+        <!-- This holding's OWN horizon/risk (M22). "Use my default" = fall back to the account
+             defaults below, so an existing holding behaves exactly as it did before. -->
+        <div class="flex flex-wrap gap-2 mt-2">
+          <label class="flex-1 min-w-[130px] text-sm">
+            <span class="block text-xs text-ink-muted mb-1">Horizon for this holding</span>
+            <select id="h-horizon" class="w-full h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition">
+              <option value="">Use my default</option>
+              <option value="short-term">Short-term</option>
+              <option value="swing">Swing</option>
+              <option value="long-term (5y+)">Long-term (5y+)</option>
+            </select>
+          </label>
+          <label class="flex-1 min-w-[130px] text-sm">
+            <span class="block text-xs text-ink-muted mb-1">Risk for this holding</span>
+            <select id="h-risk" class="w-full h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition">
+              <option value="">Use my default</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+        </div>
         <textarea id="h-thesis" rows="2" placeholder="Why you're holding this — your thesis (optional). The assistant will revisit it later."
                   class="mt-2 w-full px-3 py-2 rounded-lg resize-none bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 transition"></textarea>
         <div class="mt-1.5 flex items-center justify-between gap-2">
-          <p class="text-xs text-ink-faint">Click <span class="font-medium text-ink-muted">Add</span> for each holding — you can add as many as you like. <span class="font-medium text-ink-muted">Save</span> below also stores whatever's typed here.</p>
+          <p class="text-xs text-ink-faint">Click <span class="font-medium text-ink-muted">Add</span> for each holding — you can add as many as you like, each with its own horizon and risk. <span class="font-medium text-ink-muted">Save</span> below also stores whatever's typed here.</p>
           <button type="button" id="h-cancel" class="hidden shrink-0 text-xs font-medium text-ink-muted hover:text-ink transition">Cancel</button>
         </div>
       </form>
 
-      <!-- preferences -->
-      <div class="text-[11px] font-semibold tracking-[0.08em] text-ink-faint uppercase mb-2">Preferences</div>
+      <!-- preferences — DEFAULTS only: a holding's own horizon/risk above wins (M22) -->
+      <div class="text-[11px] font-semibold tracking-[0.08em] text-ink-faint uppercase mb-1">Defaults</div>
+      <p class="text-xs text-ink-faint mb-2">Used only for holdings that don't set their own, and for stocks you don't hold.</p>
       <form id="context-form" class="space-y-3">
         <div class="flex flex-wrap gap-2">
           <label class="flex-1 min-w-[130px] text-sm">
-            <span class="block text-xs text-ink-muted mb-1">Risk tolerance</span>
+            <span class="block text-xs text-ink-muted mb-1">Default risk tolerance</span>
             <select id="c-risk" class="w-full h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition">
               <option value="">—</option>
               <option value="low">Low</option>
@@ -291,8 +374,8 @@
             </select>
           </label>
           <label class="flex-1 min-w-[130px] text-sm">
-            <span class="block text-xs text-ink-muted mb-1">Horizon</span>
-            <select id="c-horizon" class="w-full h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition">
+            <span class="block text-xs text-ink-muted mb-1">Default horizon</span>
+            <select id="c-horizon"class="w-full h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition">
               <option value="">—</option>
               <option value="short-term">Short-term</option>
               <option value="swing">Swing</option>
@@ -314,7 +397,7 @@
   </div>
 
   <!-- ===================== OPPORTUNITIES MODAL ===================== -->
-  <div id="opportunities-modal" class="hidden fixed inset-0 z-[200] flex items-center justify-center p-4">
+  <div id="opportunities-modal" role="dialog" aria-modal="true" aria-label="Today's Opportunities" class="hidden fixed inset-0 z-[200] flex items-center justify-center p-4">
     <div id="opportunities-backdrop" class="absolute inset-0 bg-black/40 backdrop-blur-[2px]"></div>
     <div class="relative w-full max-w-[560px] max-h-[90vh] overflow-y-auto scroll-thin rounded-2xl bg-white dark:bg-[#161B22] shadow-2xl border border-[#E6E8EB] dark:border-[#262D37] p-7 animate-fade-up">
       <button id="opportunities-close" class="absolute top-4 right-4 w-8 h-8 grid place-items-center rounded-lg text-ink-faint hover:bg-black/[.05] dark:hover:bg-white/[.06] transition" aria-label="Close">
@@ -341,7 +424,7 @@
   </div>
 
   <!-- ===================== ALERTS MODAL ===================== -->
-  <div id="alerts-modal" class="hidden fixed inset-0 z-[200] flex items-center justify-center p-4">
+  <div id="alerts-modal" role="dialog" aria-modal="true" aria-label="Alerts" class="hidden fixed inset-0 z-[200] flex items-center justify-center p-4">
     <div id="alerts-backdrop" class="absolute inset-0 bg-black/40 backdrop-blur-[2px]"></div>
     <div class="relative w-full max-w-[480px] max-h-[90vh] overflow-y-auto scroll-thin rounded-2xl bg-white dark:bg-[#161B22] shadow-2xl border border-[#E6E8EB] dark:border-[#262D37] p-7 animate-fade-up">
       <button id="alerts-close" class="absolute top-4 right-4 w-8 h-8 grid place-items-center rounded-lg text-ink-faint hover:bg-black/[.05] dark:hover:bg-white/[.06] transition" aria-label="Close">
@@ -371,7 +454,11 @@
             </select>
           </div>
           <div class="flex flex-wrap gap-2 items-center">
-            <input id="rule-symbol" type="text" placeholder="Symbol (e.g. RELIANCE)"
+            <!-- Stocks only: a rule is evaluated against `market_scan`, which holds no funds, so
+                 a fund here would be a rule that can never fire. -->
+            <input id="rule-symbol" type="text" placeholder="Search a stock…"
+                   autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list"
+                   aria-controls="symbol-suggest"
                    class="flex-1 min-w-[120px] h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition" />
             <select id="rule-direction" class="h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition">
               <option value="above">above</option>
@@ -384,6 +471,7 @@
             <input id="rule-level" type="number" step="any" placeholder="Level"
                    class="w-28 h-10 px-3 rounded-lg bg-[#F1F3F6] dark:bg-[#12171E] border border-[#E6E8EB] dark:border-[#262D37] text-sm outline-none focus:border-brand transition" />
           </div>
+          <p id="rule-symbol-picked" class="hidden text-xs text-ink-muted"></p>
           <p id="rule-hint" class="text-xs text-ink-faint"></p>
           <p id="rule-error" class="hidden text-xs text-down"></p>
           <button type="submit" id="rule-submit" class="h-10 px-4 rounded-lg bg-brand hover:bg-brand-hover text-white text-sm font-semibold transition-colors">Add rule</button>
@@ -391,6 +479,15 @@
       </div>
     </div>
   </div>
+
+  <!-- ===================== SYMBOL TYPEAHEAD =====================
+       ONE listbox, shared by every symbol box (Portfolio, alert rules) — only one can be focused
+       at a time, so a second copy would only be a second thing to keep in sync. It sits here, a
+       direct child of <body>, and is positioned `fixed` from the input's own rect: the dialog
+       panels are `overflow-y-auto` and animate with a transform, either of which clips or
+       mis-anchors a dropdown nested inside them. -->
+  <ul id="symbol-suggest" role="listbox" aria-label="Matching listings"
+      class="hidden fixed z-[300] max-h-60 overflow-y-auto scroll-thin rounded-xl bg-white dark:bg-[#161B22] shadow-2xl border border-[#E6E8EB] dark:border-[#262D37] py-1 text-sm"></ul>
 
   <!-- component classes via @apply-style utilities -->
   <style type="text/tailwindcss">

@@ -118,6 +118,41 @@ reached only via the service-role key. Set `AUTH_SECRET` (signs the login cookie
 Saved chats reuse the same Supabase `conversations`/`messages` tables (RLS-protected, reached
 via the service-role key) as the Streamlit app — so login works the same on both UIs.
 
+## 5. Docker (self-hosted, any host)
+`Dockerfile` + `docker-compose.yml` package the whole repo as **one image with four entrypoints** —
+they all import the same tree and differ only in what they run.
+
+```bash
+cp .env.example .env          # fill it in; AUTH_SECRET is REQUIRED (the backend won't boot without it)
+python -c "import secrets;print(secrets.token_urlsafe(48))"      # → AUTH_SECRET
+
+docker compose up --build                  # app + UI on http://localhost:8000
+docker compose --profile streamlit up      # + the zero-JS fallback on :8501
+docker compose run --rm pipeline           # one run_daily now (refresh · scan · monitor)
+docker compose run --rm tests              # the regression suite, inside the image
+docker compose --profile scheduler up -d   # naive 24h loop, if you have no GitHub Actions cron
+```
+
+**There is no database service, on purpose.** State lives in hosted Supabase over HTTPS, and
+`db/schema.sql` is applied there through the Supabase SQL editor (§1–2), not by compose. Every
+container is stateless and disposable; the one volume is a throwaway yfinance/matplotlib cache.
+
+Three things about the image that are load-bearing rather than incidental:
+- **`libgomp1` is installed at runtime.** The shipped `model.pkl` unpickles an `LGBMClassifier`
+  (the 6m horizon is an ensemble), and both xgboost's and lightgbm's wheels `dlopen libgomp.so.1`.
+  Omit it and the image builds, boots, and passes `/health` — then every `get_prediction` dies.
+- **`nvidia-nccl-cu12` is pruned** (`--build-arg PRUNE_CUDA=false` to keep it). xgboost's Linux
+  wheel pulls 400 MB of CUDA collective-comms libs for multi-GPU training that this repo has no
+  code path for. Verified by `test_golden_predictions.py` — all 28 features and both bands
+  unchanged for all 8 pinned symbols. Image: 2.86 GB → 2.14 GB.
+- **`.env` is never baked into a layer** (`.dockerignore`), because `AUTH_SECRET` forges a session
+  for any account. Secrets arrive at run time via `env_file:`.
+
+Behind a reverse proxy, set `FORWARDED_ALLOW_IPS` to the proxy's address — it defaults to loopback,
+not `*`, because `backend/auth.py` derives the OAuth redirect URI from the request. Setting
+`OAUTH_REDIRECT_URI` explicitly is sturdier. Set `ENV=production` **only** on HTTPS: it turns on the
+session cookie's `Secure` flag, which silently breaks login over plain `http://localhost`.
+
 ## Local run
 ```bash
 source .venv/bin/activate

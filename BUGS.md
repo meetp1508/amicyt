@@ -18,12 +18,867 @@
 | 1 — QA audit | 2026-07-11 | whole system | 22 | 0 | **22** |
 | 2 — feature audit | 2026-07-24 | v6 §1–§5 + the paths they touch | 16 | 0 | **16** |
 | 3 — user report | 2026-07-26 | fund suggestions + returns | 2 | 0 | **2** |
+| 4 — user report | 2026-07-27 | the fund RANKING path + the Supabase transport | 6 | 0 | **6** |
+| 5 — UX audit | 2026-07-27 | the chat surface (`frontend/web/`) | 4 | 0 | **4** |
+| 6 — user report | 2026-07-28 | the composer + saved-chat routing | 2 | 0 | **2** |
+| 7 — user report | 2026-07-30 | saved preferences vs. per-position reality | 1 | 0 | **1** |
+| 8 — user report | 2026-07-31 | entering a symbol (Portfolio + alert rules) | 2 | 1 | **1** |
 
 Regression suite: `pytest` → **473 passed, 4 skipped** (the `llm` tests need `RUN_LLM=1`) before
 Round 3; the M14+M15 fixes add a block of tests to `tests/test_funds.py` (`NO_NET=1 pytest` →
 **486 passed, 25 skipped**, the extra skips being the DB/network suites NO_NET stubs). Round 2 was
 found at **434 passed** and every finding was green under that suite — they were gaps in what was
 tested, not regressions in what was. The tests added with the fixes close those gaps.
+
+After Round 4: `pytest` → **528 passed, 4 skipped** (the `llm` tests need `RUN_LLM=1`).
+
+After Rounds 5-6: `NO_NET=1 pytest` → **550 passed, 25 skipped** (the extra skips are the DB/network
+suites `NO_NET` stubs; the networked `pytest` was not re-run in that session). Round 5's fixes, plus the UX work
+alongside them, take `tests/test_ops_ui.py` from **14 tests to 57** (Round 6 included). All four findings were green under the Round-4
+suite, and the reason is structural rather than an oversight: this file asserts on `app.js` as
+**text**, which can catch a fabricated number but cannot catch a scroll position, a lost input, or
+two empty states that disagree. The new tests pin the *structure* of each fix; the behaviour is
+verified by driving the real UI with Playwright, which is what found all four in the first place.
+
+After Round 7: `NO_NET=1 pytest` → **584 passed, 25 skipped** (550 + the 34 in the new
+`tests/test_holding_preferences.py`). M22 was green under the Round-6 suite for a third reason worth
+naming beside the other two: nothing was *broken*. `build_memory_block` did exactly what it was
+written to do, every test of it passed, and the defect was in the **data model** — one risk/horizon
+for a book that holds positions bought on different horizons. A suite can only catch a wrong answer
+to the question it was given; this was the wrong question.
+
+After Round 8: `pytest` → **635 passed, 4 skipped** (networked+DB), `NO_NET=1 pytest` → **614 passed,
+25 skipped`. Round 8 came out of a *feature* request — "let the user search for a stock instead of
+typing its ticker" — which is where both findings came from: building the picker meant reading the
+path a typed symbol actually takes, and that path had a silent failure (M23) and a silent success
+(M24) sitting in it. Neither is a regression; both were green under the Round-7 suite, because no
+test had ever asked what the UI does when `POST /portfolio` says **no**.
+
+Round 4's five product findings were **all green under the Round-3 suite too**, and the reason is
+worth naming: every test of `suggest_funds` monkeypatched `_fund_card`, so the suite measured the
+ranking logic and never once measured what the ranking COST. A tool that returns the right answer in
+nineteen minutes passes every assertion about its answer. The sixth (**L12**) is the opposite kind —
+a defect *in* the suite, found only because Round 4 ran the whole thing in one process.
+
+---
+
+# Round 8 — entering a symbol (2026-07-31)
+
+> Scope: the path a typed symbol takes from the Portfolio / alert-rule box to the `portfolio` table.
+> Found while building the **symbol picker** a user asked for ("sometimes users don't know the proper
+> name"). Both findings are about what the UI does with an answer it never looked at: **M23** — the
+> server said *no* and nothing on screen said so; **M24** — the resolver said *"I couldn't"* and the
+> row was stored as if it had said *yes*. Same shape, opposite direction, and the second is why the
+> first is worth more than a cosmetic fix: between them, a mistyped holding could fail loudly with
+> no message, or succeed silently with no data.
+
+### ✅ M23 — A rejected holding vanished, with no error and no way to get it back
+**Where:** [frontend/web/app.js:1611](frontend/web/app.js#L1611) (`submitHolding`), against
+[backend/main.py:351](backend/main.py#L351) (`POST /portfolio`, which raises
+`HTTPException(400, str(e))`).
+
+**Was:** the response was never read.
+
+```js
+try { await fetch(API + '/portfolio', {...}); } catch {}
+resetHoldingForm();
+return true;
+```
+
+`fetch` only rejects on a *transport* failure, so a 400 sailed straight through the `catch`, and
+the very next line **cleared the form**. The function then returned `true`, so the caller cheerfully
+re-read the portfolio and rendered a list without the holding in it.
+
+Two live paths reach that 400, neither of them exotic: `db.portfolio.canonical_symbol` **refuses**
+an ambiguous fund name rather than storing the wrong scheme (the C6 rule), and `clean_pref` rejects
+an off-vocabulary risk/horizon. Reproduced at the API:
+
+```
+'hdfc mutual fund'             RAISED ValueError: that fund name matches several schemes — …
+'icici prudential bluechip fund' RAISED ValueError: that fund name matches several schemes — …
+'axis fund'                    RAISED ValueError: that fund name matches several schemes — …
+```
+
+**Impact:** reproduced end-to-end by driving the real dialog with Playwright against a stub that
+returns the real 400 (`scratchpad/repro_m23.py`), on the pre-fix frontend:
+
+```
+server replied                      : 400
+symbol box after the click          : ''
+qty box after the click             : ''
+price box after the click           : ''
+holdings list on screen             : 'No holdings yet — add one below.'
+any mention of the failure on screen : False
+```
+
+Every field the user filled in is gone, the list says they have nothing, and the app never says why
+— the failure is indistinguishable from a successful add of a holding that then didn't render. The
+same dialog's **alert-rule** form two sections below already did this correctly (`if (!r.ok)` →
+`#rule-error`), which is the tell: this was an omission in one form, not a missing convention.
+
+**Fix direction:** read the status, show the server's `detail`, and **do not reset the form** — the
+typed row is the thing the user still needs.
+
+**Guard to add:** that the status is checked, that the reason reaches the screen, that the form is
+reset only on success, and that a rejection doesn't trigger a reload of the list.
+
+**Fixed:** `submitHolding` now returns `'sent' | 'empty' | 'failed'`; on `!r.ok` it renders
+`Couldn't add “<symbol>” — <detail>` into a new `#h-error` line and leaves every field alone. Same
+run, post-fix:
+
+```
+server replied                      : 400
+symbol box after the click          : 'hdfc mutual fund'
+qty box after the click             : '50'
+price box after the click           : '312'
+#h-error                            : Couldn't add “hdfc mutual fund” — that fund name matches
+                                      several schemes — add it by its exact name or AMFI code
+                                      (e.g. 'MF:122639'), or specify Direct/Regular
+```
+
+Guarded by `test_a_rejected_holding_says_why_and_keeps_what_was_typed` and
+`test_the_add_button_does_not_reload_on_a_rejection` in `tests/test_ops_ui.py`, plus the Playwright
+pass (32 assertions over the picker + this).
+
+### ⬜ M24 — A symbol that resolved to *nothing* is stored anyway, and looks identical to one that resolved
+**Where:** [db/portfolio.py:128](db/portfolio.py#L128) (`canonical_symbol`'s final fallback) →
+[db/portfolio.py:169](db/portfolio.py#L169) (`upsert_holding`'s unconditional upsert).
+
+**Was — and still is:** `canonical_symbol` is documented best-effort: "a symbol we can't resolve is
+still stored (just as it was before) rather than rejected". That is the right call for *resolution*
+— our sources don't index every listing, and refusing would make a real holding unaddable. What is
+missing is that the caller is **never told which happened**. A resolved symbol and an unresolvable
+string come back as the same type, with the same shape, and are written to the same column.
+
+**Impact:** reproduced against the real resolver:
+
+```
+'sbi bluechip fund'    -> stored as 'SBI BLUECHIP FUND'     instruments row: None
+'reliance industriess' -> stored as 'RELIANCE INDUSTRIESS'  instruments row: None
+'tata stee'            -> stored as 'TATASTEEL'             instruments row: 8
+```
+
+The first two are accepted, appear in the Holdings list looking exactly like the third, and are
+**inert**: no `instruments` row, so no cached close (the position is reported unvalued in
+`get_portfolio_overview`), no `market_scan` row for the monitor to evaluate, and every per-symbol
+tool dead-ends on "no data". The user's own screen shows a holding; the assistant behaves as though
+they own nothing. ("SBI Blue Chip" is not a contrived example — SBI *renamed* it to SBI Large Cap
+Fund, so the old name is genuinely gone from AMFI's index.)
+
+This is **N1's family in a new place**. N1 was "holdings were stored un-canonicalised, so alerts
+could never fire"; canonicalisation now happens, and silently no-ops when it can't. Filed rather
+than fixed because the honest fix is a product decision beyond the picker that surfaced it, and
+rejecting the input is *not* it.
+
+**Fix direction:** keep storing it — never reject — but return whether the symbol was **verified**
+(resolved to a listing we can actually fetch) and say so on the row: "we couldn't find this listing
+— saved, but the assistant can't price it". `resolve_symbol` already knows; it just throws the
+distinction away by returning a bare `str`.
+
+**Guard to add:** that an unresolvable symbol is still stored, that it is flagged as unverified, and
+that a resolved one never is — the two halves have to be tested together, or the flag drifts into
+being always-on or always-off.
+
+**Mitigated meanwhile:** the symbol picker (this round) makes the common path a *pick* from real
+listings rather than a guess, so an unverified symbol is now something a user has to go out of their
+way to type. That reduces how often M24 is reached; it does not close it.
+
+---
+
+# Round 7 — one horizon for a whole book (2026-07-30)
+
+> Scope: one defect reported from real use, and it is a **data-model** defect rather than a broken
+> code path — which is why the suite was green and always would have been. Risk tolerance and horizon
+> were stored once per USER, so the assistant weighted every holding on a single horizon. Nobody buys
+> every stock the same way.
+
+### ✅ M22 — Risk and horizon were saved per USER, so every holding was judged on one horizon
+**Where:** [db/portfolio.py:146](db/portfolio.py#L146) (`build_memory_block`) over
+[db/schema.sql:263](db/schema.sql#L263) (`user_context` — one row per user), surfaced by
+[frontend/web/index.html:331](frontend/web/index.html#L331) (a single global "Preferences" form) and
+consumed by [orchestrator/system_prompt.md:306](orchestrator/system_prompt.md#L306) ("Tailor the lean
+to their saved risk tolerance and horizon").
+
+**Was:** `risk_tolerance` and `horizon` lived **only** in `user_context`, keyed by `user_id` alone.
+`portfolio` had no such columns, the Portfolio dialog offered no per-holding control, and the prompt
+memory block emitted the pair once, unqualified, under a `- Preferences:` line that read as a
+property of the whole book. So the model was told the user's horizon was "long-term (5y+)" while
+looking at a position they had bought as a two-week swing trade — and, symmetrically, told to be
+cautious on a "low" risk tolerance about the one holding they were deliberately speculating with.
+
+Nothing failed. Every function did exactly what it was written to do, and every existing test of it
+passed: the *question* the schema answered was the wrong one.
+
+**Impact:** reproduced by rendering the block that goes into the system prompt for a two-holding book
+(a five-year hold and a swing trade), against `HEAD`:
+
+```
+---- OLD (HEAD) ----
+## User portfolio & preferences (known context — use it, don't re-ask)
+- Holdings: TATASTEEL (65 @ ₹174); INFY (10 @ ₹1500)
+- Preferences: risk tolerance high, horizon long-term (5y+).
+```
+
+Two things to see in three lines. The holdings are **semicolon-joined onto one line**, so there is
+no place a per-position fact could even attach; and `- Preferences:` carries no scope, so the only
+reading available to the model is "this user is a high-risk long-term investor" — applied to both
+names, including the one it shouldn't be. There was also nowhere to put a correction: `POST
+/portfolio` accepted `{symbol, quantity, avg_buy_price, thesis}` and pydantic **silently dropped**
+any `horizon` a caller sent, because no column existed to receive it.
+
+This is the same failure family as answering about the wrong company, one level down: the answer is
+confidently tailored, and *reads* tailored, to a horizon the user never chose for that stock.
+
+**Fix direction:** move risk/horizon onto the **holding**, keep the account row as an explicitly
+labelled **default** for holdings that state none (and for stocks the user doesn't hold). One line
+per holding in the memory block so the setting has an unambiguous owner. NULL = "use my default", so
+every existing holding keeps its current behaviour and nothing needs backfilling.
+
+**Guard to add:** that a holding's own horizon reaches the prompt attached to that symbol, that it
+never leaks onto another holding, that an unset holding is never *given* one, that the account row
+reads as a default, and that an un-migrated DB degrades instead of 400-ing the whole panel.
+
+**Fixed:** `portfolio` gains nullable `risk_tolerance` + `horizon`
+(`db/migrate_holding_prefs.py`, idempotent, also in `schema.sql`). `upsert_holding` takes both with
+the same WYSIWYG semantics as `thesis` — `None` leaves the stored value alone so a quantity edit
+can't wipe a horizon, `""` clears it back to the default. Values go through `clean_pref`, a
+vocabulary whitelist, because these strings are written **verbatim into the system prompt**: three
+spellings of "high" are three risk tolerances, and free text there is an injection surface. The same
+whitelist now covers `set_context`, so a default and an override can never be read differently.
+
+The memory block puts **one holding per line** with its own horizon/risk marked `(this position)`,
+an explicit `no own horizon/risk set` where there is none, and relabels the account row:
+
+```
+---- NEW ----
+## User portfolio & preferences (known context — use it, don't re-ask)
+- Holdings (each line is ONE position; a horizon/risk stated on it is that position's own and overrides the defaults below):
+  - TATASTEEL (65 @ ₹174) — horizon long-term (5y+), risk tolerance high (this position) — thesis (recorded Mar 2026): steel cycle turning
+  - INFY (10 @ ₹1500) — horizon swing, risk tolerance low (this position)
+  - HDFCBANK (5 @ ₹1600) — no own horizon/risk set
+- Default preferences (apply ONLY where a holding states none of its own, and to a stock they don't hold): risk tolerance medium, horizon long-term (5y+).
+```
+
+The prompt rule follows the data: a horizon on the holding's line **wins and never carries across**,
+"short-term"/"swing" maps to `get_prediction(horizon='5d')` and "long-term (5y+)" to `'6m'` (with the
+instruction to say plainly that 6m is the longest band we have rather than implying a five-year
+read), the default is used only where a holding states none — and *say* when you're falling back on
+it — and an unset holding is never assigned a horizon inferred from how long they've held it or from
+what the numbers look like. `get_portfolio_overview` carries the two fields **per row** plus a
+`preferences_note`, since reviewing a mixed book on one horizon is the same error at book level.
+
+The UI gives each holding its own **Horizon**/**Risk** select defaulting to *"Use my default"*, shows
+the setting as chips on the holding's row (and says *"Using your default horizon & risk"* when there
+is none — an empty row would be indistinguishable from "no preferences exist"), and renames the
+global section **Defaults**, "used only for holdings that don't set their own".
+
+**Guarded by:** `tests/test_holding_preferences.py` (34) —
+`test_one_holdings_horizon_never_leaks_onto_another` is the reported bug in one assertion, plus
+`test_a_holding_with_no_preference_is_not_given_one`,
+`test_the_account_row_reads_as_a_default_not_the_books_setting`,
+`test_editing_quantity_leaves_the_saved_preferences_alone`,
+`test_choosing_use_my_default_clears_the_override`,
+`test_a_value_outside_the_vocabulary_is_refused`,
+`test_an_unmigrated_database_still_lists_holdings` / `…_still_saves_the_holding`,
+`test_a_real_write_failure_is_not_swallowed` (the retry is for the missing *column* only),
+`test_portfolio_overview_carries_each_holdings_own_horizon`, and the prompt/UI wiring tests.
+Behaviourally verified by driving the real dialog in Chromium against a stub backend — 17 assertions
+over the chips, edit-prefill, clearing an override, adding a new holding with its own horizon, the
+defaults form, and both themes at 390px:
+
+```
+ok   a swing holding shows ITS horizon, not the other one's
+ok   a holding with no override says it follows the default
+ok   editing prefills the holding's own horizon
+ok   clearing sends empty strings, not a stale override
+ok   a new holding posts its own horizon + risk
+17 ok, 0 failed
+```
+
+**Migration: already applied** (`PYTHONPATH=. python db/migrate_holding_prefs.py`, 2026-07-30) — both
+columns exist and are nullable, and the one live holding reads back `horizon=None`, i.e. still on the
+account default, so no stored behaviour changed. It is idempotent and also lives in `schema.sql`. A
+database without it degrades rather than breaking: `list_holdings` retries with the legacy columns and
+`upsert_holding` saves the holding without the two fields — the same degradation `alert_rules` and
+`fund_details` use.
+
+---
+
+# Round 6 — the composer (2026-07-28)
+
+> Scope: two defects reported from real use — a scrollbar sitting in the chat input on a **single
+> line** of text (**L15**), and an open chat being lost on refresh (**M21**).
+>
+> **L15** first: Cosmetic in effect, but it is an arithmetic error with an exact cause, and it was
+> **introduced by the auto-grow itself**, which is the interesting part.
+>
+> **Worth knowing before you touch `app.js`:** the IIFE declares `let history = []` (the chat
+> turns), which **shadows `window.history`** for the whole file. A bare `history.replaceState(...)`
+> is therefore a `TypeError` at runtime, not a no-op — it threw inside the dialog router added in
+> the same session and silently broke every route until it was spelled `window.history`.
+> `handleLoginStatus` had always written it in full; now everything does, and
+> `test_window_history_is_never_shadowed` keeps it that way.
+
+### ✅ M21 — Refreshing an open chat throws you back to the empty state
+**Where:** [frontend/web/app.js](frontend/web/app.js) — `loadConversation()` / `newChat()`, and the
+hash router added for the dialogs in this same round.
+
+**Was:** opening a saved chat sets the module-level `conversationId` and re-renders the thread, and
+that is *all* it does — the URL never changes. So the app has no durable record of which
+conversation is on screen, and a reload starts from scratch: `fetchAuth()` runs, `history` is empty,
+and the empty state is rendered. The chat is not gone (it is still in `Recent`), but your place in
+it is, and nothing about the URL hints that the page had any state to keep.
+
+Round 6's dialog router had made Portfolio/Opportunities/Alerts addressable but stopped at dialogs,
+so the conversation — the app's actual primary view — was the one thing still unaddressable. The
+hash also held **one** name, so a dialog opened over a conversation would have overwritten the
+conversation route even once it existed.
+
+**Impact:** reproduced against a signed-in stub with two saved chats:
+
+```
+opened chat, thread   : 'Tell me about INFY\n\nHere is the read on INFY.\n\n10:01 am'
+URL after opening     : /index.html
+after refresh, thread : 'How can I help with the markets today?\n\nAsk about any NSE-li'
+URL after refresh     : /index.html
+```
+
+The same absence also means a chat cannot be linked or bookmarked, and Back does not walk between
+chats.
+
+**Fix direction:** make the conversation the primary route (`#/c/<id>`) and the dialog an optional
+extra segment (`#/c/<id>/portfolio`), so neither can erase the other. Compose the hash from state
+rather than writing it at each call site, drive everything off `popstate`, and resolve the route
+only after `/auth/me` has answered (a saved chat is ownership-scoped, so the route is meaningless
+until we know who is asking). A route naming a chat that 404s — deleted, or someone else's — must
+fall back to the empty state and clean the URL rather than leave a lying address in the bar.
+
+**Guard to add:** that opening a chat writes `#/c/<id>`, that a dialog over a chat keeps both
+segments, that a failed conversation load clears the route, and that the route is resolved after
+auth rather than at init.
+
+**Fixed:** the hash is now **composed from state** by `currentRoute()` — conversation first, dialog
+as an optional extra segment — and written by a single `writeRoute()`. Nothing else may navigate;
+`location.hash = …` no longer appears in the file, which is what stopped the two routes overwriting
+each other. Navigation is `pushState`/`popstate` throughout (opening pushes, closing replaces), so
+writing the URL never re-enters the router, and an `applyingRoute` guard stops `applyRoute()` →
+`loadConversation()` → `writeRoute()` pushing a duplicate entry for the navigation it is already
+performing.
+
+`applyRoute()` runs at the end of `fetchAuth()`, not at init, because a saved chat is
+ownership-scoped. A conversation that 404s — deleted, or someone else's link — clears
+`conversationId`, replaces the URL and falls back to the empty state rather than leaving an address
+that lies. `ask()` also writes the route when a brand-new chat receives its server-side id, which is
+the moment it first becomes addressable; without that, refreshing straight after the first answer
+still lost it.
+
+Re-measured against a signed-in stub with two saved chats — the reported case first:
+
+```
+opening a chat writes a route     #/c/conv-alpha
+REFRESH KEEPS THE CHAT            'Tell me about INFY …'      (was: the empty state)
+switching chats updates the route #/c/conv-beta
+Back returns to the previous chat #/c/conv-alpha
+a dialog over a chat keeps BOTH   #/c/conv-alpha/opportunities
+refresh restores chat AND dialog  dialogs=1
+a dead chat link falls back       'How can I help …', hash ''
+```
+
+**Found while fixing it, by the round's own regression run:** refusing an auth-gated route wrote the
+corrected URL *before* closing the dialog that was already open, so it swapped one wrong route for
+another (`#/alerts` → `#/opportunities` behind the login box). Because the route is computed from
+state, the correction has to happen *after* the state is corrected. `verify3.py` caught it on the
+re-run — the reason the earlier suites are re-run rather than assumed.
+
+**Guarded by:** `test_an_open_chat_is_addressable`,
+`test_a_dialog_cannot_erase_the_conversation_route`,
+`test_the_route_is_composed_from_state_not_written_by_hand` (asserts `location.hash = …` appears
+nowhere), `test_a_new_chat_becomes_addressable_from_its_first_answer`,
+`test_a_dead_chat_link_does_not_leave_a_lying_url`, `test_the_route_is_resolved_only_after_auth`.
+
+### ✅ L15 — The composer paints a scrollbar it can never scroll
+**Where:** [frontend/web/app.js:1611](frontend/web/app.js#L1611) — `autoGrow()`, with
+[index.html:238](frontend/web/index.html#L238) (`overflow-y-auto` on `#prompt`).
+
+**Was:** `autoGrow()` does `el.style.height = Math.min(el.scrollHeight, 180) + 'px'`. Tailwind sets
+`box-sizing: border-box` globally, so that height **includes** the textarea's 1px top and bottom
+border — but `scrollHeight` does not. Assigning `height = scrollHeight` therefore leaves the content
+box exactly **2px shorter than its own content**, forever, and `overflow-y-auto` duly paints a
+scrollbar. The box is off by precisely the border width, so it is off on *every* line count: the
+scrollbar never goes away, and it can only ever scroll by 2px.
+
+The auto-grow is what causes it. On first paint the textarea is sized by `rows="1"` and is clean;
+the scrollbar appears the moment the user types the first character and `autoGrow()` runs.
+
+**Impact:** reproduced by measuring the element in the real page:
+
+```
+on load (empty)        clientH 52  scrollH 52   -> clean
+after typing "SBIN"    clientH 50  scrollH 52   -> overflow 2px, overflow-y: auto
+after clearing         clientH 50  scrollH 52   -> still 2px; it never recovers
+```
+
+Reported from real use with a screenshot: the thumb sits against the inside right edge of the input
+pill. (Headless Chromium runs with `--hide-scrollbars`, so the *rendering* cannot be seen there —
+only the overflow that produces it. That is why the Round-5 Playwright pass, which drove this very
+element repeatedly, never showed it.)
+
+**Fix direction:** add the border widths when setting the height (border-box), and make
+`overflow-y` conditional — `auto` only once the content genuinely exceeds the 180px cap, `hidden`
+otherwise. The second half is not redundant: sub-pixel line-height rounding can still leave a
+fraction of a pixel of overflow at some zoom levels, and a scrollbar on a box with nothing to
+scroll is never correct. Also size it once at init and route `resetComposer()` through the same
+function, so there is one place that knows how tall the composer should be.
+
+**Guard to add:** assert the height calculation accounts for the border, that `overflow-y` is
+conditional on the cap, and — behaviourally — that `scrollHeight === clientHeight` for a short
+value, which is the necessary and sufficient condition for no scrollbar.
+
+**Fixed:** `autoGrow()` reads the computed border widths and sets
+`height = min(scrollHeight + border, 180)`, and sets `overflow-y` to `auto` **only** when the
+content genuinely exceeds the cap (`hidden` otherwise). The textarea's resting class went from
+`overflow-y-auto` to `overflow-hidden` so there is no scrollbar before JS runs either, `autoGrow()`
+is called once at init so the first keystroke cannot resize the box, and `resetComposer()` now
+routes through it instead of holding a second, wrong opinion about the height.
+
+Re-measured in the real page — and note the resting height is **unchanged at 54px**, so the fix
+moves nothing visually; it only stops the box lying about its own content:
+
+```
+on load (empty)        overflow=  0  overflow-y=hidden  h=54px
+one line               overflow=  0  overflow-y=hidden  h=54px     (was overflow=2, auto)
+cleared                overflow=  0  overflow-y=hidden  h=54px     (was overflow=2, auto)
+three lines            overflow=  0  overflow-y=hidden  h=103px
+very long (past cap)   overflow=216  overflow-y=auto    h=180px    <- correct: it can scroll
+```
+
+**Guarded by:** `test_the_composer_height_accounts_for_its_border`,
+`test_the_composer_only_scrolls_at_its_cap`, `test_one_function_owns_the_composer_height`.
+
+---
+
+# Round 5 — the chat surface (2026-07-27)
+
+> Scope: a UX review of the primary frontend (`frontend/web/index.html` + `app.js`) — what the app
+> is like to *use*, rather than whether it computes the right answer. Most of what came out of that
+> review is missing capability (no stop button, no charts, no follow-ups) and is enhancement, not
+> defect; it is **not** in this ledger. The four below are defects: the code does something
+> measurably wrong with what it already has.
+>
+> All four were reproduced by driving the real UI with Playwright against a stub backend
+> (`scratchpad/stub_server.py` + `drive.py` — the repo's stated verification route for UI changes),
+> not by reading the source.
+>
+> The common thread is that every one of them is invisible to `pytest`. The suite asserts on
+> `app.js` as **text** (`test_ops_ui.py` greps it for `FALLBACK_TICKER`, tool labels, `history.pop()`),
+> which catches a fabricated number but cannot catch a scroll position, a lost input, or two empty
+> states that disagree. That is the gap this round documents.
+
+### ✅ M19 — A failed turn destroys the question, and tells the user to check their backend
+**Where:** [frontend/web/app.js:378](frontend/web/app.js#L378) — the `catch` in `ask()`, with
+[app.js:1068](frontend/web/app.js#L1068) (`resetComposer`).
+
+**Was:** the composer is cleared by `resetComposer()` *before* `ask()` runs, and the failure path
+renders a terminal bubble and drops the turn from `history`. There is no `AbortController`, no
+retry affordance, and nothing anywhere holds the text the user typed. So a transient 500 — or a
+Render cold start, or the Gemini daily quota, which a real visitor hits after roughly five
+questions — ends the interaction: the only recovery is to retype the question from memory.
+
+The message is also written for whoever is running the server, not whoever is using the app.
+
+**Impact:** reproduced against a stub backend returning 500 on `/ask/stream` and `/ask`
+(`python drive.py before-fail`):
+
+```
+=== visible thread ===
+How is INFY looking right now?
+
+⚠️ Something went wrong reaching the analyst service. Is the backend running? (HTTP 500)
+=== composer still holds ===
+''
+```
+
+The user's question is in the transcript, gone from the composer, and un-resendable. "Is the
+backend running?" is a question the user cannot answer and should never be asked.
+
+**Fix direction:** keep the last question in memory; render Retry (re-sends it) and Edit (puts it
+back in the composer) on the failure bubble; map the failure to a human sentence, keeping the
+technical detail in a `title=` for whoever needs it. Separately, wire an `AbortController` so a
+running request can be stopped — the same state makes the failed turn resumable.
+
+**Fixed:** `ask()` holds the question for the life of the turn and hands it to a new
+`renderFailure()`, which renders **Retry** (drops the failed exchange, re-sends) and **Edit**
+(drops it, puts the text back in the composer). Both call `dropTurn()` first, so a retry reads as
+one clean turn instead of stacking a second copy of the question under the first. The copy is now
+*"I couldn't finish that one — the analysis service didn't respond. Your question is safe."*, with
+the exception text moved to a `title=` on a **Details** hint.
+
+A single `AbortController` (`inflight`) is passed to **both** request paths, and the send button
+**becomes** the stop button while busy (`setBusy` swaps the icon and `dataset.mode`); Escape stops
+too, but only when no dialog owns the key. Stopping renders *"You stopped this answer."* with the
+same Retry/Edit pair, and is explicitly **never** retried through the `/ask` fallback — that would
+defeat the button and re-persist the turn. The composer also **stays enabled** throughout: locking
+the app's only input for 10-30s is what made a slow answer feel like a hung one.
+
+Two things worth naming. The stop is client-side — it abandons the response we are reading, and the
+server may still finish (and, for a signed-in user, save) the answer it already started, so a
+stopped turn can reappear on reload; cancelling properly would need the tool loop to be
+interruptible, which it isn't, and the point here is that the user is never stuck watching.
+Separately, the *operator's* half of the quota message was extracted to
+`model.QUOTA_OPERATOR_HINT` on stderr, so the same 429 now tells each audience something it can
+act on (`model.QUOTA_MESSAGE`).
+
+**Guarded by:** `test_a_failed_turn_keeps_the_question_and_offers_a_way_back`,
+`test_the_failure_copy_does_not_ask_the_user_about_the_backend`,
+`test_a_running_answer_can_be_stopped`, `test_stopping_is_never_retried_as_a_fallback`,
+`test_the_composer_is_not_disabled_while_busy`,
+`test_the_quota_message_is_written_for_the_user_not_the_operator`, and
+`test_multi_agent_rate_limits_are_handled` — which now pins the answer to `model.QUOTA_MESSAGE`
+rather than grepping for a phrase, so rewording the copy can no longer silently stop it testing
+the routing it was written for.
+
+### ✅ M20 — Auto-scroll yanks the reader back down mid-answer
+**Where:** [frontend/web/app.js:103](frontend/web/app.js#L103) (`scrollDown`), called
+unconditionally from [app.js:211](frontend/web/app.js#L211) (`applyEvent`), `addUser`,
+`addAssistantShell` and `fillAssistant`.
+
+**Was:** every SSE progress frame calls `scrollDown()` with no check for where the reader actually
+is. A cold-symbol question emits ~10 frames over 10–30s, so anyone who scrolls up to re-read an
+earlier answer while the next one is being built is dragged back to the bottom within a second, and
+again on every subsequent frame. The longer the answer takes — i.e. exactly when there is most to
+re-read — the more often it fires.
+
+**Impact:** reproduced (`python scroll_repro.py`): with a four-turn thread, scroll to the top
+mid-stream and wait for one more frame.
+
+```
+reader scrolled to      : scrollTop=0
+after next SSE frame    : scrollTop=867  (scrollHeight=1423)
+hijacked?               : True
+```
+
+**Fix direction:** only auto-scroll when the reader is already near the bottom (within ~120px);
+otherwise leave the scroll position alone and offer a "jump to latest" control.
+
+**Fixed:** `scrollDown(stick)` now takes the verdict as an argument, and each call site captures
+`nearBottom()` **before** it mutates the DOM. That ordering is the whole fix and it is not
+cosmetic: appending a 400px answer grows `scrollHeight`, so a check made *after* the append reports
+"the reader has scrolled away" for a reader who was pinned to the bottom — the bug inverted. When
+`stick` is false the scroll position is left alone and a **Jump to latest** pill appears
+(`#jump-latest`), which retires itself once the reader reaches the bottom by hand.
+
+`addUser` is the one deliberate exception and forces the scroll: sending a message *is* a request
+to be at the bottom. Re-verified with the original reproduction — `scrollTop=0 -> 0`, where it was
+`0 -> 867`.
+
+**Guarded by:** `test_auto_scroll_checks_where_the_reader_is` (which asserts the `nearBottom()`
+call precedes the `appendChild` in `applyEvent`, i.e. the ordering and not just the presence of a
+check) and `test_no_call_site_scrolls_unconditionally_except_the_users_own_message` — a bare
+`scrollDown()` anywhere in the file now fails the suite.
+
+### ✅ L13 — "New chat" silently swaps the brand for a generic icon
+**Where:** [frontend/web/index.html:170](frontend/web/index.html#L170) vs
+[frontend/web/app.js:94](frontend/web/app.js#L94) (`EMPTY_HTML`).
+
+**Was:** the empty state exists twice — once as server-served markup, once as a JS template that
+replaces it on "New chat" and on opening an empty saved conversation. The two drifted: the served
+one shows the Amicyt logo (with its light/dark twin, per the brand note in CLAUDE.md), the
+rebuilt one shows a Lucide `trending-up` tile in a rounded square.
+
+**Impact:** reproduced by extracting both blocks from the shipped files:
+
+```
+served on first paint : (['/assets/amicyt-logo-dark.png', '/assets/amicyt-logo.png'], [])
+after 'New chat'      : ([], ['trending-up'])
+identical?            : False
+```
+
+So the product loses its own logo the first time anyone starts a second chat — the one moment the
+app is meant to look most like itself.
+
+**Fix direction:** one source of truth. Keep the served markup as the template (it is what the
+brand note describes) and have `showEmpty()` reuse it rather than a second hand-written copy.
+
+**Fixed:** `EMPTY_HTML` is now **captured from the DOM** at init (`$('#empty-state').outerHTML`),
+before anything can remove it, so there is exactly one empty state and it cannot drift from itself.
+Deliberately not fixed by copying the logo markup into the JS template — that would leave two
+copies that merely *agree today*, which is the state this bug was already in.
+
+**Guarded by:** `test_there_is_only_one_empty_state`, which asserts app.js captures the served
+markup **and** that it does not restate the empty state's own copy — the give-away of a second
+hand-written version returning.
+
+### ✅ L14 — `h-screen` puts the composer under the iOS keyboard
+**Where:** [frontend/web/index.html:97](frontend/web/index.html#L97) — `<div class="flex h-screen">`.
+
+**Was:** `h-screen` is `height: 100vh`. On mobile Safari `100vh` is the viewport with the browser
+chrome *retracted* and it does not shrink when the on-screen keyboard opens, so the flex column is
+taller than the visible area and its last row — the composer, the only input in the app — is pushed
+underneath the keyboard on the tallest layouts. `100dvh` tracks the dynamic viewport and is what
+this layout wants; nothing else in the app depends on `100vh` semantics.
+
+**Impact:** structural, on the one element the app cannot function without. Not reproducible in
+headless Chromium (no soft keyboard), which is precisely why it survived the Playwright checks the
+repo already runs.
+
+**Fix direction:** `h-[100dvh]` with `h-screen` retained as the fallback for browsers without
+`dvh` (`class="h-screen h-[100dvh]"` — the later utility wins where supported).
+
+**Fixed:** `class="flex h-screen h-[100dvh]"` — `dvh` where supported, `h-screen` as the fallback,
+later utility winning. Confirmed at a 390x780 viewport that the composer's bottom edge sits inside
+the viewport (742 of 780); the keyboard case itself remains untestable headlessly, which is the
+honest limit of the check.
+
+**Guard to add:** assert the app shell uses a dynamic-viewport height, so a later edit cannot
+regress it to plain `h-screen`.
+
+**Guarded by:** `test_the_app_shell_uses_the_dynamic_viewport`.
+
+---
+
+# Round 4 — the fund ranking never returned (2026-07-27)
+
+> Scope: one defect reported from real use — *"Give me top 5 funds from equity which has most returns
+> in last 7 years"* left the UI spinning on **"Finding funds to research"** and never produced an
+> answer. Reproduced, and the reproduction split into three independent defects on the same path
+> (**H10**, **H11**, **M16**) plus one in the shared DB transport (**M17**) that the user's log
+> showed as an unrelated-looking `500` on `GET /alerts`.
+>
+> The common thread: `suggest_funds` was built and tested as a *ranking*, and every cost question —
+> how many funds, how many round-trips, how many re-fetches — was left to whatever the loop happened
+> to do. What it happened to do was ~51 funds × several network calls each, in series, with a
+> re-fetch that fired forever.
+
+### ✅ H10 — A cross-category fund ranking never returned (the reported bug)
+**Where:** [orchestrator/tools.py](orchestrator/tools.py) — `_collect_cards` / `suggest_funds`.
+
+**Was:** `suggest_funds` with no `category` ranks across `fund_universe.all_curated()` — **51 funds**.
+`_collect_cards` walked them **in series**, calling `_fund_card` per fund, and each card is a
+`resolve_fund` + `ingest_fund` (freshness read, and an mfapi fetch plus ~10 batched `price_history`
+upserts when stale) + a `fund_details` read + `_latest_close` + `_fund_return` (2-3 more point
+reads). That is ~5-7 sequential PostgREST round-trips per fund even when nothing is fetched, and a
+full ~20-year NAV re-write per fund when something is. `limit` was passed into `_collect_cards` and
+**never used** — the parameter existed but bounded nothing.
+
+**Impact:** the tool never returns inside any reasonable turn, and there is no timeout anywhere on
+the path, so `/ask/stream` holds the SSE connection open and the frontend checklist spins on
+"Finding funds to research" indefinitely. The turn never reaches `_ask_epilogue`, so it is never even
+logged — the reported question has **no row in `interaction_log`**, which is why the failure is
+invisible from `/admin/traces`. Reproduced:
+
+```
+$ python -c "tools.suggest_funds(horizon='7y', limit=5)"
+   ... killed at 19m04s, still running, no output
+```
+
+**Fix direction:** the candidate pool must stay whole — truncating it to `limit` first would return
+"the first five in file order", not the top five, i.e. a *wrong answer* rather than a slow one. So
+bound the **cost** instead: run the per-fund work on a bounded `ThreadPoolExecutor` (it is all I/O),
+batch the "which of these 51 are cached?" probe into one `in_()` query instead of 51, and cap the
+number of funds that may trigger a LIVE fetch per call (`MAX_COLD_FUND_FETCHES`). A fund that is
+merely a day **stale** is priced from cache — a day-old NAV cannot move a 7-year CAGR, and skipping
+it would silently drop a real candidate. Only a fund with *no* cached NAV can spend the budget.
+Whatever could not be priced is reported in a new `coverage` block + `coverage_note`, so a partial
+ranking is stated as one rather than presented as the whole list (the same rule `scan_market`'s
+`events_note` follows for a partially cached earnings calendar).
+
+**Now:** measured on the same call, same machine — **19m+ (killed) → 38.4s cold / 8.0s warm** for
+the 51-fund cross-category rank, **0.9s** for a single category. The nightly pre-warm in
+`refresh_cached_symbols` already caches the curated list, so the steady state spends zero live
+fetches.
+
+**Guarded by:** `test_the_ranking_bounds_live_fetches_but_never_drops_a_cached_candidate` (the
+budget is respected, every *cached* candidate is still priced, and the coverage note appears),
+`test_a_full_pool_reports_full_coverage_and_no_caveat`, `test_a_cache_only_card_never_reaches_the_network`.
+
+---
+
+### ✅ H11 — "Deepen once and retry" re-fetched the fund's entire history on EVERY call, forever
+**Where:** [orchestrator/tools.py](orchestrator/tools.py) — `_fund_return._from`.
+
+**Was:** M15 added an auto-deepen: if the cached NAV window starts *after* the horizon's target date,
+the fund may have been cached under the old 6-year `HISTORY_CAP_DAYS`, so re-fetch it at full depth
+and retry. The comment said "deepen once and retry" and **nothing enforced the once**. Worse, the
+condition cannot distinguish the two reasons a window starts too late:
+
+| cache starts after the target because… | re-fetching… |
+|---|---|
+| it was written under the old 6y cap | genuinely deepens it — this is the case M15 was for |
+| **the fund is younger than the horizon** | returns byte-identical data, forever |
+
+A fund launched in 2019 has no 7-year return and never will, so on *every single call* it re-pulled
+its whole ~20-year NAV history (an mfapi fetch + ~10 batched upserts) to re-learn that. Reproduced —
+note the cached span already starts at the fund's inception, and that the answer is correctly
+`available: False` both times:
+
+```
+147794 cached NAV span 2019-12-26 -> 2026-07-24
+   call1: 11.1s forced-refetches=1  {'requested': '7-year', 'available': False,
+                                     'reason': "the fund's NAV history doesn't reach back that far"}
+   call2: 18.0s forced-refetches=1          <-- same fund, same answer, refetched AGAIN
+151130 cached NAV span 2022-11-28 -> 2026-07-24
+   call1: 16.9s forced-refetches=1
+   call2: 12.7s forced-refetches=1
+122639 cached NAV span 2013-05-28 -> 2026-07-24
+   call1:  1.2s forced-refetches=0  {'available': True, 'return_pct': 19.71, ...}
+```
+
+**Impact:** 11-18s of pure waste per young fund per question, permanently — it never converges,
+because the thing it re-fetches is the thing that told it to re-fetch. It also hits the single-fund
+tool: `get_fund_overview("<any fund younger than the horizon>", horizon="10y")` pays it too. Across
+H10's 51-fund ranking this was the dominant term.
+
+**Fix direction:** ask whether a deeper fetch *can* help before making one (`_should_deepen`), and
+say no when (a) this process already deepened this fund, (b) the cached span already equals the
+current cap — the window IS the cap, so a re-fetch returns the same window, or (c) the
+`fund_details` row is FRESH, meaning it was written under the current cap within `FRESH_HOURS` and
+its short window is therefore the fund's whole life, not a stale cap. Also skip the deepen entirely
+when the caller is inside H10's cache-only budget (`allow_fetch=False`), so "no network" means no
+network.
+
+**Guarded by:** `test_a_fund_younger_than_the_horizon_deepens_at_most_once` (four calls, one fetch,
+identical honest answer each time), `test_a_fresh_fund_is_never_deepened_for_a_horizon_it_cannot_reach`.
+
+---
+
+### ✅ M16 — "funds from equity" was refused as an unknown category
+**Where:** [data_pipeline/fund_universe.py](data_pipeline/fund_universe.py) `resolve_category` →
+[orchestrator/tools.py](orchestrator/tools.py) `suggest_funds`.
+
+**Was:** `resolve_category` can only match one of the eight curated categories or fail. The user's
+literal words — *"top 5 funds from **equity**"* — match none of them, so `suggest_funds` returned:
+
+```
+{'query': 'equity',
+ 'error': "'equity' isn't a fund category I keep a curated list for",
+ 'known_categories': ['Flexi Cap', 'Large Cap', 'Nifty 50 Index', 'Mid Cap',
+                      'Small Cap', 'ELSS', 'Balanced Advantage', 'Aggressive Hybrid']}
+```
+
+**Impact:** a refusal of a perfectly answerable question, and an incoherent one — six of the eight
+categories it offers back *are* equity. "Equity" names a **breadth**, not a category, and the code
+had no way to express that, so the most natural phrasing there is fell into the error branch. (It
+is also the phrasing that dodges H10's worst case, since the model's other option — omitting
+`category` — is the 51-fund path that never returns.)
+
+**Fix direction:** `resolve_scope(text) -> (category, seed_pairs, scope_label)`, wider than a
+category lookup: an exact category still wins, "all"/"any" ranks across everything, and
+equity/breadth words rank across `EQUITY_CATEGORIES` — the six PURE-equity ones. Balanced Advantage
+and Aggressive Hybrid are deliberately excluded: they hold bonds, so their return is not comparable
+to a small-cap's on a raw ranking, and a user who says "equity" did not ask for a hybrid. Genuinely
+unknown categories ("crypto fund") are still refused, unchanged.
+
+**Guarded by:** `test_equity_is_a_scope_not_an_unknown_category` (incl. no hybrids in the pool),
+`test_a_named_category_still_beats_a_breadth_word`, `test_genuinely_unknown_categories_are_still_refused`.
+
+---
+
+### ✅ M17 — A dropped Supabase connection was a 500, and silently dropped writes
+**Where:** [db/client.py](db/client.py) — the shared PostgREST session; surfaced at
+[db/alerts.py:41](db/alerts.py#L41) and `data_pipeline/ingest_funds._upsert_fund_details`.
+
+**Was:** postgrest-py builds its httpx session with `http2=True`, and `send_with_retry` retries only
+on a **503/520 response** — never on a transport-level failure. So when Supabase's edge closed a
+pooled connection that we then reused, `httpx.RemoteProtocolError: Server disconnected` came
+straight out of `.execute()`. Reported by the user as a 500 on an endpoint that has nothing to do
+with funds:
+
+```
+INFO: 127.0.0.1:50808 - "GET /alerts HTTP/1.1" 500 Internal Server Error
+  File "/var/www/html/AI-Stock/db/alerts.py", line 41, in list_alerts
+    return q.order("created_at", desc=True).limit(limit).execute().data or []
+  File ".../httpcore/_sync/http2.py", line 443, in _read_incoming_data
+    raise RemoteProtocolError("Server disconnected")
+httpx.RemoteProtocolError: Server disconnected
+```
+
+**Impact:** two faces of one mechanism. On a read it is a user-visible **500** (`db/alerts.py` has no
+try/except — correctly, since an empty bell would be a silent lie). On a **write** it is worse and
+quieter: under H10's now-concurrent ranking it dropped `fund_details` upserts, and those funds came
+back displaying their curated **placeholder** names instead of their real scheme names — observed
+mid-fix as `Quant Mid Cap` where every other row read `quant Mid Cap Fund - Growth Option - Direct
+Plan`. A fund displayed under a name that is not its registered name is exactly the class of error
+`resolve_fund` exists to prevent.
+
+**Fix direction:** fix the mechanism once, in the one place connection logic lives. Give both
+supabase clients (anon *and* service-role — covering only one leaves half the 500s) an httpx session
+that is **HTTP/1.1** with a short `keepalive_expiry`, so an idle socket is discarded by us before the
+edge closes it; h2's GOAWAY-on-idle is what produced the `httpcore/_sync/http2.py` traceback and we
+multiplex nothing. Plus a bounded retry whose policy is explicit and conservative: GET/HEAD are
+idempotent and always safe to repeat; every other method is retried **only** on `ConnectError`
+(no socket was established, so the write provably never landed). A POST that died *after* being sent
+is not retried — duplicating an `interaction_log` insert is worse than surfacing the error.
+
+**Guarded by:** `tests/test_db_transport.py` — `test_a_dropped_read_is_retried_and_succeeds`,
+`test_a_dropped_write_is_NOT_retried` / `..._not_retried_by_the_loop_either`,
+`test_a_write_that_never_connected_may_be_repeated`,
+`test_retries_are_bounded_and_the_real_error_still_surfaces`,
+`test_both_supabase_clients_get_the_retrying_session`.
+
+---
+
+### ✅ M18 — A mutual fund was priced through the yfinance stock path
+**Where:** [orchestrator/tools.py](orchestrator/tools.py) `_latest_close`.
+
+**Was:** `_latest_close` falls back to `ingest_symbol(symbol)` when a instrument has no cached close.
+`get_fund_overview` and `_fund_card` both call it with a **fund** symbol, so an uncached fund went
+out to yfinance as `MF:133035.NS` and then `MF:133035.BO`. Found in the H10 reproduction output:
+
+```
+HTTP Error 404: {"error":{"code":"Not Found","description":"Quote not found for symbol: MF:133035.NS"}}
+$MF:133035.NS: possibly delisted; no price data found (period=2y)
+HTTP Error 404: {"error":{"code":"Not Found","description":"Quote not found for symbol: MF:133035.BO"}}
+```
+
+**Impact:** two guaranteed-404 network round-trips per uncached fund (51 of them in a cold ranking),
+and it contradicts the rule the rest of the fund path is built on — CLAUDE.md v6 §4: *"a
+`mutual_fund` branch routes to the NAV fetcher, **never** yfinance"*. Yahoo happens to 404 on an
+`MF:`-prefixed ticker today, so no wrong number reached a user; the rule is the point, since an
+exchange close is not a fund's NAV.
+
+**Fix direction:** `_latest_close` refuses the stock fetcher for an `MF:` symbol (`_is_fund_symbol`).
+The guard lives in `_latest_close` rather than its callers because the invariant belongs to every
+caller, present and future.
+
+**Guarded by:** `test_a_fund_is_never_priced_through_the_stock_fetcher`.
+
+---
+
+### ✅ L12 — A test poisoned Screener's page cache for the rest of the pytest process
+**Where:** [tests/test_ops_ui.py:114](tests/test_ops_ui.py#L114) —
+`test_screener_page_is_fetched_once_per_symbol_per_day`.
+
+**Was:** the test stubs `screener._get` to return `("View Standalone", None)` — a soup of **None** —
+and calls `fetch_company("INFY")` / `("TCS")`, so the module-level, day-keyed `_page_cache` ends up
+holding `CompanyPage(soup=None)` for both. It cleared the cache on the way **in** and never on the
+way **out**, and `monkeypatch` restores `_get` but not the dict it filled. Every later test in the
+same process that priced INFY or TCS through Screener then got the poisoned page — and `quote()`'s
+guard is `if page else None`, which a truthy dataclass with a null `soup` sails straight through.
+
+**Impact:** found by this round's full run, where `test_tools_live.py::test_get_price_history_returns_real_dated_candles`
+(`SYMBOL = "INFY"`) failed:
+
+```
+data_pipeline/screener.py:169: in quote
+    return parse_quote(page.soup) if page else None
+soup = None, today = datetime.date(2026, 7, 27)
+>       label = soup.find(string=_PRICE_LABEL_RE)
+E       AttributeError: 'NoneType' object has no attribute 'find'
+```
+
+It passes in isolation and fails in the suite, and the failure reads as *"Screener is down / rate-
+limiting us"* — a diagnosis this repo has genuinely had before (see the docstring on
+`test_company_name_never_resolves_over_the_network`). That is the real cost: a test-isolation bug
+wearing a production bug's clothes.
+
+**Fix direction:** `monkeypatch.setattr(screener, "_page_cache", {})` instead of `.clear()` — the
+test gets a private cache and pytest restores the real one automatically. Deliberately NOT fixed by
+teaching `parse_quote` to tolerate a null soup: `_get` cannot produce that state, so a production
+guard there would only make a future test-only corruption harder to see.
+
+**Guarded by:** the fix is the guard (the leak is structurally impossible now);
+`pytest tests/test_ops_ui.py tests/test_tools_live.py` in one process is the reproduction, and it
+is now green.
 
 ---
 

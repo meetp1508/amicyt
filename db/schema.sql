@@ -258,12 +258,19 @@ alter table portfolio enable row level security;  -- no policies => service-role
 -- hold X?" can diff the original thesis against today's data (see db/portfolio.py, system_prompt).
 alter table portfolio add column if not exists thesis text;
 alter table portfolio add column if not exists thesis_date timestamptz;
+-- BUGS M22: risk/horizon are PER HOLDING. Nobody buys every stock on the same horizon — the same
+-- user holds a 5-year compounder and a swing trade — so each holding carries its own answer and
+-- NULL means "use my user_context default". Same vocabulary as user_context below (db/portfolio.py
+-- `clean_pref` whitelists it, because these strings go verbatim into the system prompt).
+alter table portfolio add column if not exists risk_tolerance text;   -- 'low'|'medium'|'high'|NULL
+alter table portfolio add column if not exists horizon text;          -- 'short-term'|'swing'|'long-term (5y+)'|NULL
 
--- One row per user: risk tolerance / horizon / goal. Also injected into the prompt.
+-- One row per user: DEFAULT risk tolerance / horizon / goal — used for holdings that state none of
+-- their own (above) and for stocks the user doesn't hold. Also injected into the prompt.
 create table if not exists user_context (
   user_id text primary key,           -- login email
-  risk_tolerance text,                -- 'low' | 'medium' | 'high'
-  horizon text,                       -- e.g. 'long-term (5y+)', 'swing', 'short-term'
+  risk_tolerance text,                -- 'low' | 'medium' | 'high'  (default; a holding may override)
+  horizon text,                       -- e.g. 'long-term (5y+)', 'swing', 'short-term'  (default)
   goal text,                          -- free text (e.g. 'retirement', 'dividend income')
   notes text,
   updated_at timestamptz default now()

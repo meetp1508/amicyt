@@ -116,6 +116,28 @@ a **curated set not the whole market**, the expense ratio is unknown, figures ar
 series (`tools._fund_return`, two point reads — never a >1000-row full-series load), auto-deepening
 the cache once if a fund was stored under the old 6-year window. `ingest_funds.HISTORY_CAP_DAYS` is
 ~20y so the depth is there; honest `available:false` when a fund is too young for the span.
+**"Once" is now enforced, and it wasn't (BUGS H11).** A cached window that starts after the target has
+two indistinguishable causes and only one is fixable by fetching: the old 6y cap (re-fetch helps) or
+*the fund being younger than the horizon* (re-fetch returns byte-identical data). The condition
+couldn't tell them apart, so every fund younger than the asked-for span re-pulled its whole ~20y NAV
+history on **every call, forever** — 11–18s each, measured — to re-learn what it already knew.
+`_should_deepen` now refuses when this process already deepened that fund, when the cached span
+already equals the current cap, or when the `fund_details` row is fresh (written under the current
+cap, so its short window is the fund's whole life). The rule generalises: **before paying for a
+fetch, ask whether the fetch could possibly change the answer.**
+
+**Ranking `suggest_funds` costs are bounded, not the candidate pool (BUGS H10).** A cross-category
+rank prices all ~51 curated funds, and it must — truncating to `limit` first returns "the first five
+in file order", i.e. a *wrong* answer rather than a slow one. So the pool stays whole and the cost is
+capped instead: the per-fund work is I/O so it runs on a small thread pool, the "which of these are
+cached?" probe is ONE batched `in_()` query, and only funds with **no cached NAV at all** may spend
+the per-call live-fetch budget (`MAX_COLD_FUND_FETCHES`). A merely *stale* fund is priced from cache —
+a day-old NAV cannot move a 7-year CAGR, and dropping it would silently shrink the pool. Whatever
+couldn't be priced is reported in `coverage`/`coverage_note` and the prompt must relay it: a partial
+ranking has to say it's partial, the same rule `scan_market`'s `events_note` follows. 19min+ → ~8s
+warm. `category` also accepts a **breadth** — `resolve_scope` maps "equity" to the six pure-equity
+categories and "all" to everything, because "top 5 funds from equity" used to be refused as an
+unknown category while the error listed six equity categories back (BUGS M16).
 
 `get_prediction` is the only ML piece and the only tool allowed to make a
 forward-looking claim. The others return facts only.
@@ -144,6 +166,22 @@ in the args is *dropped*. If Gemini could pass one, then "show me alice@example.
 typed by a user, or smuggled in via a prompt injection inside a news headline the model just read —
 would read straight out of an RLS-protected table. Never give a user-scoped tool a model-supplied
 identity.
+
+**Risk tolerance and horizon are PER HOLDING; the account row is only a DEFAULT (BUGS M22).** They
+used to live only in `user_context`, one pair per user, so the memory block told the model "horizon
+long-term (5y+)" while it looked at a position bought as a two-week swing trade — and nothing was
+broken: every function did what it was written to do and every test passed. The defect was the
+**data model**, which is why the suite was green and always would have been (a suite can only catch a
+wrong answer to the question it was given). `portfolio.risk_tolerance` / `portfolio.horizon` now carry
+each position's own answer, NULL = "use my default", and `build_memory_block` emits **one line per
+holding** — the pair has to have an unambiguous owner, which a semicolon-joined single line cannot
+give it. `get_portfolio_overview` carries both **per row** plus a `preferences_note`, since reviewing
+a mixed book on one horizon is the same error at book level, and an *absent* field means "their
+default", never "long-term". Values pass `db.portfolio.clean_pref`, a vocabulary whitelist, because
+these strings go **verbatim into the system prompt**: three spellings of "high" are three risk
+tolerances, and free text there is an injection surface. Same WYSIWYG rule as `thesis` — `None`
+leaves the stored value alone (a quantity edit must not wipe a horizon), `""` clears it back to the
+default. Un-migrated DB degrades (`db/migrate_holding_prefs.py`), it never 400s the panel.
 
 ## Hard rules — never break these
 
@@ -218,7 +256,8 @@ orchestrator/      tools.py (the 11 fns) · model.py (system prompt + loop = "th
                    · methodology.py (the honest numbers, backs get_methodology — no I/O; v6 §1)
                    · memory.py (condenses a long chat — zero LLM calls)
                    · titles.py (names a saved chat — zero LLM calls; see below)
-backend/           main.py  (FastAPI: serves the Tailwind UI + /ask /feedback /ticker)
+backend/           main.py  (FastAPI: serves the Tailwind UI + /ask /feedback /ticker
+                   /symbols/search)
 frontend/          web/ (Tailwind + JS "Amicyt" UI — primary) · app.py (Streamlit fallback)
                    · ui.py (Amicyt CSS theme for the Streamlit fallback)
                    · web/assets/ (brand: mark, lockup, favicon — cut from the master Amicyt.png
@@ -251,7 +290,12 @@ so a regression there tells you exactly which bug came back. The v4 suites guard
 than any one bug: `test_ablation_bar.py` (a model change ships only on a cross-fold win, and the
 shipped model is exactly what the measurements justified: 28 features, ensemble at 6m only), `test_data_sufficiency.py` (a too-new stock
 never gets a band), `test_portfolio_overview.py` (the P&L maths, and that Gemini cannot ask for
-another user's portfolio), `test_market_context.py` (an index is never mistaken for a stock),
+another user's portfolio), `test_symbol_search.py` (the picker never offers a dead listing, a
+non-company, or a fund where a rule can't fire; a weak match is ranked last but not dropped; and
+the per-keystroke Screener budget is a real ceiling), `test_holding_preferences.py` (risk/horizon
+are per HOLDING — one
+position's horizon never leaks onto another, an unset one is never *given* one, and the account row
+reads as a default), `test_market_context.py` (an index is never mistaken for a stock),
 `test_corporate_events.py` (and that the earnings rule binds the alert monitor + `scan_market`, not
 just `get_prediction` — a rule enforced in one of three places is a coincidence, not a rule),
 `test_regime_calibration.py` (per-regime calibration stays UNSHIPPED until a fresh cross-fold win,
@@ -263,7 +307,7 @@ debt test is *inapplicable* not failed, a claim never outruns its years — plus
 DB assembly and honest degradation on an un-migrated DB), `test_memory.py`, `test_regime.py`,
 `test_chat_titles.py` (a chat is never titled after a company the user didn't ask about).
 
-**Three invariants worth knowing before you touch the DB layer:**
+**Four invariants worth knowing before you touch the DB layer:**
 - Supabase caps every PostgREST response at **1000 rows, silently**. Use `db.client.select_all()`
   for any read that can grow (price series, instruments, predictions) — a bare `.execute()` will
   quietly truncate and the ascending reads will hand you the *oldest* rows.
@@ -277,6 +321,17 @@ DB assembly and honest degradation on an un-migrated DB), `test_memory.py`, `tes
   *India VIX* in answer to "which stocks look strong right now?". Ask what a row **is**, never what
   it isn't. (Same lesson as BUGS M1, where a denylist over capitalised words minted a ticker called
   "BUY". It keeps recurring because a denylist is always one new case from being wrong.)
+- **Both Supabase clients get our own httpx session** (`db.client._client_options`), because
+  postgrest-py's stock one is HTTP/2 and retries only on a 503/520 *response* — never on a transport
+  failure. A pooled connection closed by Supabase's edge therefore came out of `.execute()` as
+  `httpx.RemoteProtocolError: Server disconnected`: a **500 on GET /alerts**, and, once the fund
+  ranking went concurrent, silently dropped `fund_details` upserts that left funds displaying their
+  placeholder names (BUGS M17). Ours is HTTP/1.1 with a short `keepalive_expiry` (we discard an idle
+  socket before the edge does) plus a bounded retry whose policy is deliberately narrow:
+  `is_safe_to_retry` repeats GET/HEAD freely, and any other method **only** on `ConnectError` — a
+  POST that died after being sent may already have landed, and duplicating an `interaction_log`
+  insert is worse than surfacing the error. Add new clients through `_client_options()`, not
+  `create_client(url, key)`.
 
 ## The bug ledger — `BUGS.md`
 
@@ -411,7 +466,8 @@ Build the model with **zero tools first**, then add one tool at a time. It's a w
   which answers `/ask` (`{message, history, conversation_id}` — multi-turn + persists for
   signed-in users), `/ask/stream` (same answer, narrated — see **Live progress** below),
   `/feedback`, `/ticker` (live indices via yfinance, 5-min cache),
-  `/conversations…` (saved-chat CRUD), `/auth/*`, `/suggestions`, `/health`. **Starter chips**
+  `/conversations…` (saved-chat CRUD), `/auth/*`, `/suggestions`, `/symbols/search` (the symbol
+  picker — see below), `/health`. **Starter chips**
   (`backend/suggestions.py`) follow the standard chatbot pattern: empty-state only (hidden once a
   chat starts), auto-generated and **stock-market-only by construction** (templated from
   `{symbol} × {market-intent}` + a curated topic pool, no LLM cost), personalised for signed-in
@@ -737,6 +793,167 @@ elevated?" (forward-h vol > 1.2× trailing-60d), so the existing ECE/isotonic ma
   volume candidate showed before it evaporated under 3-seed decomposition. The honest route to a 5d
   volatility band is a FRESH, 5d-scoped, multi-seed-confirmed pre-registration — well-motivated by
   this result, and left as the documented next step rather than taken here.
+
+### Symbol picker (DONE) — you search by NAME, the system stores the listing
+
+**A symbol box was free text, so adding a holding meant already knowing the ticker.** Nobody
+remembers that Bajaj Finserv is BAJAJFINSV, that ARC Finance has only a BSE code, or that a fund is
+`MF:122639` — and a wrong guess was *stored*, because `canonical_symbol` falls back to whatever was
+typed. `GET /symbols/search` (public, like `/ticker`) turns both symbol boxes — Portfolio and
+alert rules — into pickers over the SAME two sources resolution already uses: cached `instruments`
+rows, then Screener (`resolve.suggest_symbols`) and AMFI's index (`resolve_fund.suggest_schemes`).
+A suggestion is therefore never a name this system invented.
+
+The rules are the resolver's rules one step earlier, because a suggestion is an **invitation to
+store the thing**:
+
+- **It never auto-selects**, not even when exactly one row matches. What gets stored is always what
+  the user chose to store.
+- **A dead or non-company listing is never offered** — `_dead_marker` drops Screener's tombstones
+  ("Mindtree Ltd(Merged)"), `_is_stock` drops the issuer's ETFs, the DVR class and partly-paid
+  lines. Offering one hands the user a symbol that dead-ends in every tool.
+- **A weak match is ranked LAST, never dropped** — deliberately unlike `_accept()`, which *hides*
+  fuzzy noise because it gates silent resolution. Here the user reads the company name and chooses.
+- **The picked company's NAME stays on screen** under the box. Same reason every tool payload
+  carries `company_name`: the symbol alone cannot reveal a mis-pick, and `MF:122639` can't be read.
+- **A fund row states its plan** (`Direct · Growth · 3 other plans`) and shows one row per
+  underlying FUND, not one per share class — Direct-vs-Regular is real money, and four
+  near-identical lines would push every other fund off the list.
+- **The alert-rule box is `kinds=stock`.** A rule is evaluated against `market_scan`, which holds
+  no funds, so a fund there is a rule that can never fire.
+- **Free text still submits.** The picker is a shortcut past the resolver, never a gate in front of
+  it: a listing our sources don't index must stay addable.
+
+**The cost guard is the load-bearing part.** This is the one caller in the repo that can fire a
+request per KEYSTROKE, and `company_name` already records what over-calling Screener costs — the
+host rate-limits, and the first thing that breaks is the unrelated *price-repair* fetch several
+tools away. So: 200ms debounce + `AbortController` on the client; cache-first, a 2-character floor,
+and a rolling `_SUGGEST_BUDGET` on the server, over which suggestions degrade to the cached
+instruments rather than making more calls. Both AMFI and Screener are wrapped independently — an
+AMFI outage costs the fund half, not the picker.
+
+Two defects in the same path came out of building it (BUGS **Round 8**): **M23** (fixed) a rejected
+holding vanished with no message, because `submitHolding` never read the response — and `POST
+/portfolio` genuinely 400s on an ambiguous fund name; **M24** (open) an unresolvable symbol is
+stored looking exactly like a resolved one, and is inert everywhere afterwards.
+
+### Chat-surface UX (DONE) — control, charts, and the honesty of *when*
+
+A UX review of `frontend/web/` (BUGS.md **Round 5**) found four defects — **M19** a failed turn
+destroyed the question, **M20** auto-scroll dragged the reader back down, **L13** "New chat" swapped
+the brand for a generic icon, **L14** `h-screen` put the composer under the iOS keyboard — plus a
+set of missing capabilities. The defects are in the ledger; what shipped alongside them:
+
+- **The user can stop, retry, and edit.** One `AbortController` per turn, passed to **both** request
+  paths; the send button *becomes* the stop button (`setBusy`), Escape stops when no dialog owns the
+  key, and the composer **stays enabled** so the next question can be drafted. Every failed or
+  stopped turn renders **Retry** / **Edit** carrying the original text. The stop is client-side:
+  the server may still finish (and, for a signed-in user, save) the answer it began, so a stopped
+  turn can reappear on reload — cancelling properly needs an interruptible tool loop, which this
+  isn't. What matters is that the user is never stuck watching.
+- **The answer is revealed, not streamed.** Answer *text* still never comes off the wire
+  progressively — `verify.review()` rewrites it post-hoc to enforce the forecast-% rule, so a
+  partial answer could contradict the final one. But once the `done` frame lands the string is
+  final and verified, so `revealAnswer()` releases it **block by block**, capped at ~1.4s. Split on
+  **blank lines only**: a prefix cut inside `**bold` or a table renders as broken markdown. This is
+  display-only and cannot show text the finished answer doesn't have — that invariant is the test.
+- **Charts, from the same payloads the answer cites.** A price sparkline over the ~20 sessions
+  `get_price_history` returns, plus an RSI(14) gauge with the 30/70 zones — both built from the
+  `evidence` array, so a chart can never plot a number the text doesn't support. Two honesty rules
+  are load-bearing: an MA that falls **outside** the drawn window is stated in words, never clamped
+  to an edge (that would draw a line at a price the stock never traded near), and **the band is
+  never plotted** — it renders as a word, because a band drawn as a position on a scale is a
+  percentage the reader can measure with a ruler, which hard-rule #1 forbids.
+- **"Show the data behind this answer" is readable.** It was `JSON.stringify` only — honest and
+  unspendable, since the point is that a retail user can verify a figure. Now a labelled key/value
+  table (`FIELD_LABELS`) with the raw payload one click under it; unlabelled keys fall through to
+  raw rather than being dropped, so the panel is never quietly incomplete.
+- **Follow-ups come from resolved symbols, never prose.** 2-3 per answer, derived from the
+  `evidence` payloads and suppressed on replayed history. Same rule as `titles.py`, for the same
+  reason: prose names peer companies the user never asked about, and a follow-up chip about the
+  wrong company is a wrong answer waiting to be clicked.
+- **The question has Copy and Edit too**, not just the answer — hover actions under the user
+  bubble (always visible on touch, where there is no hover). **Edit loads it back into the composer
+  and asks again as a NEW turn**; it does not rewrite the exchange in place, because a signed-in
+  user's earlier turn is already saved server-side and there is no API to delete messages after a
+  point — an in-place edit would show one thing now and another after a reload.
+- **Up recalls a previous question** (`recall()`, readline-style): Up walks back through
+  `sentQuestions`, Down walks forward and hands back the draft you were typing, Escape abandons the
+  walk. `PageUp`/`PageDown` do the same and are not gated on an empty box. Two rules make it safe:
+  Up only takes over when there is **nothing to navigate within** (empty composer, or a walk
+  already in progress) so it still moves the caret inside a multi-line question; and the list is
+  every question **submitted**, not the `history` user turns — a question whose answer failed is
+  popped from `history` and is exactly the one you most want back. Reset per conversation.
+- **Every answer carries its time**, and a replayed message uses its **own** saved
+  `messages.created_at` — a price quoted at 10:05 is misleading by 15:30, and a reloaded month-old
+  chat used to render its figures in exactly the style of a live one.
+- **A 👎 can say what went wrong** — a closed set (`wrong-company` / `wrong-numbers` / `too-vague` /
+  `didnt-answer` / `other`), because Loop 1 is a weekly human review of *batched* fixes and free
+  text doesn't batch. Stored as a **suffix** (`down:wrong-numbers`) in the `feedback` text column
+  the schema already reserved for it, so every existing up/down reader keeps working and no
+  migration is needed. The verdict posts immediately; the reason is an optional second click.
+- **An anonymous thread survives a reload** (`sessionStorage`, so it ends with the tab, like
+  `sessionId`). Evidence payloads are deliberately **not** persisted, matching the v6 §1 rule.
+- **The quota message is written for the user.** It told them to edit `GEMINI_MODEL` in `.env`;
+  at ~20 free calls/day and 2-5 per question a visitor reaches it after about five questions, so it
+  is a routine screen. `model.QUOTA_MESSAGE` is the reader's version, `QUOTA_OPERATOR_HINT` goes to
+  stderr where the operator is.
+- **The URL says where you are.** The app had no route at all: a reload dropped whatever chat you
+  were reading (BUGS M21) and the dialogs were unlinkable. The hash is now **composed from state**
+  by `currentRoute()` — never written by hand at a call site, which is precisely how one route came
+  to overwrite another:
+
+  | hash | means |
+  |---|---|
+  | *(none)* | a new, unsaved thread |
+  | `#/c/<id>` | a saved conversation — the **primary** view |
+  | `#/portfolio` | a dialog over the new thread |
+  | `#/c/<id>/portfolio` | a dialog over a conversation |
+
+  The conversation comes first and the dialog is an optional extra segment, so opening Portfolio
+  while reading a chat cannot lose the chat. Navigation is `pushState`/`popstate` (opening pushes,
+  closing replaces) so writing the URL never re-enters the router, and an `applyingRoute` guard
+  stops the router pushing a duplicate entry for the navigation it is already performing.
+  `location.hash = …` appears nowhere — a second way to navigate is a second source of truth.
+
+  `applyRoute()` runs at the end of `fetchAuth()`, **not** at init: a saved chat is
+  ownership-scoped, so `#/c/<id>` is meaningless until `/auth/me` has answered. A chat that 404s
+  (deleted, or someone else's link) falls back to the empty state and clears the URL rather than
+  leaving an address that lies. A brand-new chat becomes addressable the moment its first answer
+  returns a server-side id.
+
+  One `registerDialog` / `openDialog` / `closeDialog` manager owns all four dialogs, which is what
+  makes the rest true: **only one can be open at a time** (two used to stack), there is **exactly
+  one Escape handler** with explicit precedence — dialog, then drawer, then stop-the-answer — and
+  the signed-in-only views (`requiresAuth`) offer the login box instead of an empty shell when a
+  signed-out visitor follows the link. Login is registered but deliberately **not** routed: OAuth
+  already returns to `/?login=…`, and a second URL spelling of "show the login box" is a conflict
+  waiting to happen.
+- **a11y:** `role="log"` + `aria-live="polite"` on the thread (a screen reader was never told an
+  answer had arrived), `role="dialog"`/`aria-modal` on all four modals, live `aria-pressed` on the
+  theme toggle, **focus moved into a dialog, Tab trapped inside it, and focus returned to whatever
+  opened it** — which also meant turning the two sidebar actions from `<a>` with no `href` (not
+  focusable at all) into real `<button>`s.
+- **The composer sizes itself honestly** (BUGS L15): `box-sizing: border-box` makes `height` include
+  the border while `scrollHeight` excludes it, so `height = scrollHeight` left the box 2px short of
+  its own content and painted a permanent scrollbar on one line of text. It now adds the border and
+  only sets `overflow-y: auto` at the 180px cap. The placeholder also switches to a short form under
+  `md`, where the long one wrapped to two lines in a one-line box and clipped.
+
+**One trap in `app.js` worth knowing:** the IIFE declares `let history = []` (the chat turns), which
+**shadows `window.history` for the whole file** — a bare `history.replaceState(...)` is a runtime
+`TypeError`, not a no-op. Always write `window.history`; `test_window_history_is_never_shadowed`
+enforces it.
+
+**How UI work is verified here.** `pytest` asserts on `app.js` as *text*, which catches a fabricated
+number but cannot catch a scroll position, a lost input, or two empty states that disagree — all
+four Round-5 defects were green under the existing suite. So the behaviour is verified by driving
+the real UI with **Playwright against a stub backend** (`scratchpad/stub_server.py` + `verify.py`:
+58 assertions over stop/retry/charts/evidence/scroll/reload/dark/mobile/failure, question
+copy/edit, the recall walk, chat + dialog routing and the focus trap), and the tests in
+`test_ops_ui.py` (14 → 57) pin the *structure* of each fix so it cannot silently regress. Re-run
+the earlier suites after touching the router — that is what caught the auth-gated-route regression
+noted under M21.
 
 ## Stack (all free-tier)
 

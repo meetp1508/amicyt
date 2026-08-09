@@ -1,0 +1,205 @@
+
+1.0PythonFrontend"1786072364804*py2.Bé
+
+imports1
+
+extends2
+
+returns3
+
+	has param4
+
+module5
+
+
+class6
+
+function7
+$
+prediction_engine/volatility.py9
+"
+prediction_engine.volatility11
+
+
+__future__12
+
+sklearn.isotonic14
+
+sklearn.metrics16
+
+xgboost.XGBClassifier18
+
+xgboost20
+#
+prediction_engine.calibration22
+ 
+prediction_engine.features24
+0
+*prediction_engine.volatility._realized_vol26
+
+pandas.core.series.Series28
+	
+int30
+-
+'prediction_engine.volatility._fold_cuts32
+
+
+list34
+!
+pandas.core.frame.DataFrame36
++
+%prediction_engine.volatility._verdict38
+
+NoneType40
+
+
+dict42
+1
++prediction_engine.volatility.add_vol_labels44
+-
+'prediction_engine.volatility.passes_bar46
+
+
+bool48
+5
+/prediction_engine.volatility.compare_vol_models50
+.
+(prediction_engine.volatility._calibrated52
+-
+'prediction_engine.volatility._xgb_score54J
+
+8
+89 jô
+ 
+10
+10115 *
+8 (
+
+13
+13125
+
+15
+15145
+
+17
+17165
+
+19
+19185
+
+21
+21205
+
+23
+23225
+
+25
+25245
+
+27
+27267 210
+
+29
+29286
+
+31
+31306
+
+33
+33327 210
+
+35
+35346
+
+37
+37366
+
+39
+39387 210
+
+41
+41406
+
+43
+43426
+
+45
+45447 210
+
+47
+47467 210
+
+49
+49486
+
+51
+51507 210
+
+53
+53527 210
+
+55
+55547 210r´
+
+10131*
+8E E(#
+
+10151*
+8I I(0
+
+10171*
+8J J(*
+
+10191*
+8K K("
+
+10211*
+8K K("
+
+10231*
+8M M(5
+
+10251*
+8N N(7
+
+27293*
+8` `(
+
+27294*
+8` `(
+
+27314*
+8` `(
+
+33353*
+8• •(
+
+33374*
+8• •(
+
+33314*
+8• •(
+
+39413*
+8ü ü(
+
+39434*
+8ü ü(
+
+45373*
+8e e(
+
+45374*
+8e e(
+
+47493*
+8ð ð(
+
+47434*
+8ð ð(
+
+51433*
+8™ ™(
+
+51374*
+8™ ™(

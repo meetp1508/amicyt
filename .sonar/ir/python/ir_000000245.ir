@@ -1,0 +1,443 @@
+
+M>D"'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"str
+É	"#1C222B"str
+C"bg"str
+ã	"#3B82F6"str
+V	"#2563EB"str
+I"sidebar-border"str
+v"red-bg"str
+G	"#F7F8FA"str
+S	"#9CA3AF"str
+F"sidebar-bg"str
+"Today's top gainers"str
+Å	"#0B0E12"str
+U"blue"str
+@"font-mono"str
+%£"0 1px 2px rgba(0,0,0,.35)"str
+˝Û"UI theming for the Streamlit app ‚Äî reproduces the "Amicyt" design.
+
+Pure presentation: a Tailwind-equivalent CSS layer injected into Streamlit's real widgets
+(Streamlit strips <script>, so a Tailwind CDN can't drive the app chrome ‚Äî this hand-written
+CSS matches the same palette, Inter + JetBrains Mono fonts, radii and shadows), a live market
+ticker strip (real index values via yfinance), and small render helpers.
+
+No business logic lives here. app.py owns the chat/auth/persistence flow.
+"str
+"Explain P/E ratio"str
+"^NSEI"str
+%"SENSEX"str
+FA="'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace"str
+k	"#E1E4E8"str
+q	"#E6F4EA"str
+R"text-faint"str
+-"BANK NIFTY"str
+c
+"panel-bg"str
+d	"#F1F3F6"str
+["blue-soft"str
+j"chip-border"str
+w	"#FBE9E7"str
+L"text"str
+.
+"^NSEBANK"str
+="font-sans"str
+Ö	"#E6E9EE"str
+\	"#E8EEFD"str
+
+"NIFTY 50"str
+ì	"#262D37"str
+è	"#16233B"str
+m"green"str
+"Show me RELIANCE"str
+â	"#6B7480"str
+&"^BSESN"str
+ï	"#12171E"str
+ù	"#122619"str
+X"blue-hover"str
+ô	"#2A313B"str
+á	"#9AA4B2"str
+a	"#E6E8EB"str
+p
+"green-bg"str
+ü	"#F85149"str
+NoneNoneType
+"assets"str
+y"shadow"str
+`"card-border"str
+
+"web"str
+ë	"#161B22"str
+'z"0 1px 2px rgba(16,24,40,.06)"str
+f"panel-border"str
+ç	"#2E6FE0"str
+^	"card-bg"str
+°	"#2A1615"str
+Y	"#1E52D0"str
+P	"#6B7280"str
+
+0int
+J	"#ECEEF1"str
+M	"#111827"str
+„3•ÿ3"
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap');
+
+/* ---- base ---- */
+.stApp { background: var(--bg); color: var(--text); font-family: var(--font-sans); }
+[data-testid="stMain"] { background: var(--bg); }
+[data-testid="stHeader"] { background: transparent; height: 0; }
+#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] { display: none; }
+[data-testid="stMainBlockContainer"] {
+  max-width: 880px; padding-top: .5rem; padding-bottom: 8rem;
+}
+.stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp li, .stApp label, .stApp span {
+  font-family: var(--font-sans);
+}
+
+/* ---- sidebar ---- */
+[data-testid="stSidebar"] {
+  background: var(--sidebar-bg); border-right: 1px solid var(--sidebar-border);
+}
+[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] { padding-top: 1.1rem; }
+[data-testid="stSidebar"] * { color: var(--text); }
+[data-testid="stSidebar"] hr { margin: .7rem 0; border-color: var(--sidebar-border); }
+
+/* brand */
+.ss-brand { display:flex; align-items:center; gap:10px; padding:2px 4px 10px; }
+.ss-logo { width:34px; height:34px; flex:none; display:block; }
+.ss-brand-name { font-weight:700; font-size:17px; letter-spacing:-.01em; }
+
+/* nav (static, visual) */
+.ss-nav { margin: 2px 0 6px; }
+.ss-nav-item {
+  display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:8px;
+  color:var(--text-muted); font-weight:500; font-size:14px; margin:2px 0;
+}
+.ss-nav-item .dot { width:6px; height:6px; border-radius:50%; background:var(--text-faint); }
+.ss-nav-item.active { background:var(--blue-soft); color:var(--text); font-weight:600; }
+.ss-nav-item.active .dot { background:var(--blue); }
+.ss-section {
+  font-size:11px; font-weight:600; letter-spacing:.08em; color:var(--text-faint);
+  text-transform:uppercase; padding:6px 12px 2px;
+}
+
+/* profile */
+.ss-profile { display:flex; align-items:center; gap:10px; padding:8px 6px; }
+.ss-avatar {
+  width:32px; height:32px; border-radius:50%; flex:none; background:var(--blue-soft);
+  color:var(--blue); display:flex; align-items:center; justify-content:center;
+  font-weight:700; font-size:14px;
+}
+.ss-profile-name { font-weight:600; font-size:14px; line-height:1.2; }
+.ss-profile-sub { font-size:12px; color:var(--text-muted); }
+
+/* sidebar buttons: ghost list rows, New chat = blue */
+[data-testid="stSidebar"] .stButton > button {
+  width:100%; justify-content:flex-start; text-align:left; background:transparent;
+  border:none; color:var(--text); border-radius:8px; padding:8px 12px; font-weight:500;
+  font-size:14px; box-shadow:none;
+}
+[data-testid="stSidebar"] .stButton > button:hover { background: rgba(127,127,127,.12); color:var(--text); }
+[data-testid="stSidebar"] .stButton > button[kind="primary"],
+[data-testid="stSidebar"] .stButton > button[data-testid="stBaseButton-primary"] {
+  background:var(--blue); color:#fff; justify-content:center; text-align:center;
+  border-radius:10px; font-weight:600; box-shadow:0 2px 6px rgba(37,99,235,.30);
+}
+[data-testid="stSidebar"] .stButton > button[kind="primary"]:hover { background:var(--blue-hover); }
+[data-testid="stSidebar"] [data-testid="stPopover"] button {
+  border:none; background:transparent; color:var(--text-muted);
+}
+
+/* ---- market ticker ---- */
+.mkt-ticker {
+  position:sticky; top:0; z-index:60; display:flex; flex-wrap:wrap; gap:26px;
+  align-items:center; padding:11px 2px; margin:0 0 14px;
+  background:var(--bg); border-bottom:1px solid var(--card-border);
+}
+.mkt-item { display:flex; align-items:center; gap:8px; }
+.mkt-name {
+  font-size:11px; font-weight:600; letter-spacing:.05em; color:var(--text-muted);
+}
+.mkt-val { font-family:var(--font-mono); font-size:13px; font-weight:600; color:var(--text); }
+.mkt-pill {
+  font-family:var(--font-mono); font-size:11px; font-weight:600;
+  padding:1px 7px; border-radius:6px;
+}
+.mkt-up { color:var(--green); background:var(--green-bg); }
+.mkt-down { color:var(--red); background:var(--red-bg); }
+
+/* ---- chat messages ---- */
+[data-testid="stChatMessage"] { background:transparent; padding:0; gap:.4rem; box-shadow:none; }
+[data-testid="stChatMessageAvatarUser"], [data-testid="stChatMessageAvatarAssistant"] { display:none; }
+
+/* assistant = white card, left */
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) [data-testid="stChatMessageContent"] {
+  background:var(--card-bg); border:1px solid var(--card-border); border-radius:16px;
+  border-top-left-radius:6px; padding:14px 18px; box-shadow:var(--shadow); max-width:100%;
+}
+/* user = blue bubble, right */
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) { flex-direction:row-reverse; }
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"] {
+  background:var(--blue); color:#fff; border-radius:16px; border-top-right-radius:6px;
+  padding:10px 16px; margin-left:auto; max-width:78%;
+}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"] * {
+  color:#fff !important;
+}
+
+/* ---- suggestion chips + feedback (main-area buttons) ---- */
+[data-testid="stMain"] .stButton > button {
+  background:var(--chip-bg); border:1px solid var(--chip-border); color:var(--text);
+  border-radius:999px; padding:6px 15px; font-weight:500; font-size:13.5px;
+  box-shadow:var(--shadow);
+}
+[data-testid="stMain"] .stButton > button:hover {
+  border-color:var(--blue); color:var(--blue); background:var(--chip-bg);
+}
+
+/* ---- chat input pill ---- */
+[data-testid="stBottom"] { background:var(--bg); }
+[data-testid="stChatInput"] {
+  background:var(--panel-bg); border:1px solid var(--panel-border); border-radius:26px;
+}
+[data-testid="stChatInput"] textarea { color:var(--text); font-size:15px; }
+[data-testid="stChatInput"] textarea::placeholder { color:var(--text-faint); }
+[data-testid="stChatInputSubmitButton"] {
+  background:var(--blue); color:#fff; border-radius:50%; width:34px; height:34px;
+}
+[data-testid="stChatInputSubmitButton"]:hover:not(:disabled) { background:var(--blue-hover); }
+[data-testid="stChatInputSubmitButton"] svg { fill:#fff; color:#fff; }
+[data-testid="stChatInputSubmitButton"]:disabled { background:var(--text-faint); opacity:.6; }
+
+/* footer + empty state */
+.ss-footer {
+  text-align:center; font-size:12px; color:var(--text-faint); padding:10px 0 2px;
+}
+.ss-empty { text-align:center; padding:16vh 0 4vh; color:var(--text-muted); }
+.ss-empty h2 { font-size:22px; font-weight:700; color:var(--text); margin-bottom:6px; }
+.ss-empty p { font-size:14px; }
+"str
+h	"chip-bg"str
+	"#0E1116"str
+D	"#FFFFFF"str
+"amicyt-mark.png"str
+õ	"#3FB950"str
+s"red"str
+n	"#12833B"str
+t	"#D33A2C"str
+O"text-muted"strlist	tuple"Õ-
++
+ ("annotations"?python-unknown?+
+)
+ (	lru_cache"?python-unknown?&
+$
+ (Path"?python-unknown?!
+
+ ("#unknown-value#'
+%
+	 ("Path:Bpathlib.Path'
+%
+	 (!"#unknown-value#Bbool1
+/
+	 (!"
+pathlib.Pathresolve* :H'
+%
+	 ((	"#get-field# parent:*
+(
+	 (0"#dependent-value#*:	
+2
+0
+	 (;ASSETS"#dependent-value#*:4
+2
+ (%MARK_PNG"#dependent-value#*:4
+2
+ (NSUGGESTIONS"#unknown-value#Blist&
+$
+ (N"
+#is-exact#:Bbool
+
+ (N"
+#assume#:8
+6
+ (N"#set-field# __collection_size:Bint&
+$
+ (N"#array-add-last#:&
+$
+ (N"#array-add-last#:&
+$
+ (N"#array-add-last#:(
+&
+ (!"#unknown-value#Btuple&
+$
+ (! "
+#is-exact#:Bbool
+
+ (!!"
+#assume#: 8
+6
+ (!""#set-field# __collection_size:Bint&
+$
+ (!#"#array-add-last#:&
+$
+ (!$"#array-add-last#:(
+&
+# (7'"#unknown-value#Btuple&
+$
+# (7("
+#is-exact#:'Bbool
+
+# (7)"
+#assume#:(8
+6
+# (7*"#set-field# __collection_size:'Bint&
+$
+# (7+"#array-add-last#:'%&
+$
+# (7,"#array-add-last#:'&(
+&
+9 (S/"#unknown-value#Btuple&
+$
+9 (S0"
+#is-exact#:/Bbool
+
+9 (S1"
+#assume#:08
+6
+9 (S2"#set-field# __collection_size:/Bint&
+$
+9 (S3"#array-add-last#:/-&
+$
+9 (S4"#array-add-last#:/.1
+/
+ (T5_INDICES"#unknown-value#Blist&
+$
+ (T6"
+#is-exact#:5Bbool
+
+ (T7"
+#assume#:68
+6
+ (T8"#set-field# __collection_size:5Bint&
+$
+ (T9"#array-add-last#:5&
+$
+ (T:"#array-add-last#:5'&
+$
+ (T;"#array-add-last#:5/,
+*
+	 )(<_LIGHT"#new-object#Bdict 
+
+ (U?"	#map-set#:<=> 
+
+   (NB"	#map-set#:<@A 
+
+! !(E"	#map-set#:<CD 
+
+! !(,H"	#map-set#:<FG 
+
+!. !(IK"	#map-set#:<IJ 
+
+" "(N"	#map-set#:<LM 
+
+" "(.Q"	#map-set#:<OP 
+
+"0 "(GT"	#map-set#:<RS 
+
+# #(W"	#map-set#:<UV 
+
+# #(.Z"	#map-set#:<XY 
+
+#0 #(F]"	#map-set#:<[\ 
+
+$ $(_"	#map-set#:<^D 
+
+$ $(2b"	#map-set#:<`a 
+
+% %(e"	#map-set#:<cd 
+
+% %(4g"	#map-set#:<fa 
+
+& &(i"	#map-set#:<hD 
+
+& &(2l"	#map-set#:<jk 
+
+' '(o"	#map-set#:<mn 
+
+' '(-r"	#map-set#:<pq 
+
+'/ '(?u"	#map-set#:<st 
+
+'A '(Tx"	#map-set#:<vw 
+
+( ((,{"	#map-set#:<yz+
+)
+* 5(|_DARK"#new-object#Bdict 
+
++ +(U}"	#map-set#:|=> 
+
+, ,(N~"	#map-set#:|@A!
+
+- -(Ä"	#map-set#:|C"
+ 
+- -(,Ç"	#map-set#:|FÅ"
+ 
+-. -(IÑ"	#map-set#:|IÉ"
+ 
+. .(Ü"	#map-set#:|LÖ"
+ 
+. .(.à"	#map-set#:|Oá"
+ 
+.0 .(Gä"	#map-set#:|Râ"
+ 
+/ /(å"	#map-set#:|Uã"
+ 
+/ /(.é"	#map-set#:|Xç"
+ 
+/0 /(Fê"	#map-set#:|[è"
+ 
+0 0(í"	#map-set#:|^ë"
+ 
+0 0(2î"	#map-set#:|`ì"
+ 
+1 1(ñ"	#map-set#:|cï"
+ 
+1 1(4ó"	#map-set#:|fì"
+ 
+2 2(ò"	#map-set#:|hë"
+ 
+2 2(2ö"	#map-set#:|jô"
+ 
+3 3(ú"	#map-set#:|mõ"
+ 
+3 3(-û"	#map-set#:|pù"
+ 
+3/ 3(?†"	#map-set#:|sü"
+ 
+3A 3(T¢"	#map-set#:|v°"
+ 
+4 4()§"	#map-set#:|y£,
+*
+9 9(Í3¶_STATIC_CSS"#id#:•Bstr'
+%
+≈ Ãß%closure"#new-object#'
+%
+≈ Ã®"#set-field# _DARK:ß|(
+&
+≈ Ã©"#set-field# _LIGHT:ß<.
+,
+≈ Ã™"#set-field# _STATIC_CSS:ß¶+
+)
+≈ Ã´"?python-partial-apply?:ß'
+%
+Ã ◊¨%closure"#new-object#+
+)
+Ã ◊≠"#set-field# lru_cache:¨(
+&
+Ã ◊Æ"#set-field# ASSETS:¨+
+)
+Ã ◊Ø"?python-partial-apply?:¨'
+%
+‡ ˘∞%closure"#new-object#*
+(
+‡ ˘±"#set-field# _INDICES:∞5+
+)
+‡ ˘≤"?python-partial-apply?:∞ *%/var/www/html/AI-Stock/frontend/ui.py

@@ -22,11 +22,12 @@ from __future__ import annotations
 
 import difflib
 import re
+import time
 from functools import lru_cache
 
 import requests
 
-from db.client import get_instrument_id, get_supabase
+from db.client import get_instrument_id, get_supabase, is_stock, select_all
 
 _SEARCH_URL = "https://www.screener.in/api/company/search/"
 _UA = {"User-Agent": "Mozilla/5.0 (compatible; StockAI/1.0)"}
@@ -393,3 +394,137 @@ def _persist_name(symbol: str, name: str) -> None:
         get_supabase().table("instruments").update({"name": name}).eq("symbol", symbol).execute()
     except Exception:
         pass
+
+
+# --------------------------------------------------------------------------- typeahead
+# Backs GET /symbols/search, which turns the Portfolio and alert-rule symbol boxes into pickers.
+# Nobody remembers that Bajaj Finserv is BAJAJFINSV or that ARC Finance only has a BSE code, so a
+# free-text box means the user guesses and the guess is stored: canonical_symbol() falls back to
+# the normalized input, so "SBI BLUECHIP FUND" becomes a holding that matches nothing anywhere.
+#
+# Same two sources as resolution, in the same order — cached `instruments` rows, then Screener —
+# so a suggestion is never a name this system made up. And the same two exclusions, because a
+# suggestion is an invitation to store the thing: `_is_stock` drops ETFs / the DVR class /
+# partly-paid lines, and `_dead_marker` drops the tombstones (offering "Mindtree Ltd(Merged)"
+# would hand the user a ticker that dead-ends in every tool).
+
+_SUGGEST_MIN_CHARS = 2          # one letter matches half the exchange — not a suggestion
+_SUGGEST_INDEX_TTL = 600.0      # seconds; the cached-instruments snapshot is a convenience, not
+                                # a source of truth, so a 10-minute-stale one costs nothing
+_SUGGEST_BUDGET = 40            # live Screener searches allowed per _SUGGEST_WINDOW
+_SUGGEST_WINDOW = 60.0
+
+_index_cache: dict = {"at": 0.0, "rows": ()}
+_search_spend: list[float] = []
+_searched: set[str] = set()     # queries this process has already put on the wire
+
+
+def _instrument_index() -> tuple[tuple[str, str], ...]:
+    """((symbol, name), …) for every cached STOCK. Refreshed at most every _SUGGEST_INDEX_TTL.
+
+    `is_stock` rather than a denylist, so indices and mutual funds stay out of a STOCK picker
+    for free — the allowlist lesson in CLAUDE.md. `select_all` because `instruments` is exactly
+    the read the 1000-row cap silently truncates.
+    """
+    now = time.monotonic()
+    if _index_cache["rows"] and now - float(_index_cache["at"]) < _SUGGEST_INDEX_TTL:
+        return _index_cache["rows"]          # type: ignore[return-value]
+    try:
+        rows = select_all(get_supabase().table("instruments")
+                          .select("symbol,name,instrument_type"))
+    except Exception:
+        return _index_cache["rows"]          # type: ignore[return-value]
+    index = tuple((r["symbol"], r.get("name") or "") for r in rows
+                  if r.get("symbol") and is_stock(r))
+    _index_cache.update(at=now, rows=index)
+    return index
+
+
+def _budget_ok() -> bool:
+    """Is there room in the rolling Screener budget for one more live search?
+
+    A typeahead is the one place in this repo that can fire a request per KEYSTROKE, and
+    `company_name` already records what over-calling Screener costs: the host rate-limits, and
+    the first thing that breaks is the unrelated price-repair fetch several tools away. So the
+    budget is a hard ceiling — over it, suggestions quietly fall back to the cached instruments
+    rather than the endpoint getting louder about it.
+    """
+    now = time.monotonic()
+    _search_spend[:] = [t for t in _search_spend if now - t < _SUGGEST_WINDOW]
+    if len(_search_spend) >= _SUGGEST_BUDGET:
+        return False
+    _search_spend.append(now)
+    return True
+
+
+def _search_for_suggest(query: str) -> tuple[tuple[str, str], ...]:
+    """`_search`, but only spending budget on a query this process hasn't fetched before."""
+    if query in _searched:
+        return _search(query)                # _search's own lru_cache answers this for free
+    if not _budget_ok():
+        return ()
+    if len(_searched) > 4096:                # a keystroke-driven set: bound it, don't grow forever
+        _searched.clear()
+    _searched.add(query)
+    return _search(query)
+
+
+def _prefix_anchored(q_tokens: list[str], name: str) -> bool:
+    """Does every typed word PREFIX a word of this company's name? ('tata st' -> Tata Steel Ltd)
+
+    `_anchored` deliberately refuses a short prefix (it needs 3+ chars, or an exact token) because
+    it gates silent resolution. A typeahead is judged mid-word by definition, so the same idea is
+    applied one notch looser here — and only to ORDER results the user then reads and picks from.
+    """
+    n_tokens = _tokens(name)
+    return bool(q_tokens) and all(any(n.startswith(q) for n in n_tokens) for q in q_tokens)
+
+
+def _suggest_rank(q_tokens: list[str], q_join: str, symbol: str, name: str) -> tuple[int, int]:
+    """Sort key: how directly this hit answers what was typed, then shortest name.
+
+    Deliberately NOT `_accept()`. That gate decides what to *resolve silently*, where a wrong
+    guess is the worst outcome there is; here the user reads the company name and chooses, so a
+    weak match is ranked last rather than hidden — and hiding it is what would make an
+    abbreviation the anchor test is too strict for unfindable in the one place it is safe to
+    show. Rank 3 is "Screener returned it and we can't see why": last, never dropped.
+    """
+    if symbol == q_join:
+        return (0, len(name))
+    if symbol.startswith(q_join):
+        return (1, len(name))
+    if _prefix_anchored(q_tokens, name) or _core(name).startswith(q_join):
+        return (2, len(name))
+    return (3, len(name))
+
+
+def suggest_symbols(query: str, limit: int = 8) -> list[dict[str, str]]:
+    """[{symbol, name}] for a partial company name or ticker — for a picker, not for resolution.
+
+    Cache-first (zero network for anything already fetched), then one budgeted Screener search
+    for the reach that matters: only ~100 companies are cached, and the point of the feature is
+    the other few thousand.
+    """
+    q_tokens = [t for t in _tokens(_normalize(query)) if t not in _IGNORED_TOKENS]
+    q_join = "".join(q_tokens)
+    if len(q_join) < _SUGGEST_MIN_CHARS:
+        return []
+
+    hits: dict[str, str] = {}                 # symbol -> name, cached name wins over the live one
+    for symbol, name in _instrument_index():
+        sym = symbol.upper()
+        if _suggest_rank(q_tokens, q_join, sym, name)[0] < 3:
+            hits.setdefault(sym, name)
+
+    try:
+        live = _search_for_suggest(query.strip().lower())
+    except Exception:
+        live = ()
+    for symbol, name in live:
+        if not _is_stock(name) or _dead_marker(name):
+            continue
+        if not hits.get(symbol):
+            hits[symbol] = name
+
+    ranked = sorted(hits.items(), key=lambda kv: _suggest_rank(q_tokens, q_join, kv[0], kv[1]))
+    return [{"symbol": s, "name": n} for s, n in ranked[:limit]]

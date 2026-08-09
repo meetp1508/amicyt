@@ -1,0 +1,24 @@
+
+-1int
+
+1int
+bY"Latest annual period + revenue + net profit + EPS â€” i.e. the last year of the series."strsoupu u(!"¥P
+N
+w w(#series"5
+!data_pipeline.ingest_fundamentals_parse_pl_series:)
+'
+x x(%"
+__bool__*:BboolH&"$
+x x(% *x x(2x& x(*"d"
+ 
+x x("#array-read#:,
+*
+x x("
+builtinsdict*:Bdict
+x x(-"8$
+"
+x+ x(-	"#new-object#Bdict
+x x(-"$*
+	
+x x(-
+*;/var/www/html/AI-Stock/data_pipeline/ingest_fundamentals.py

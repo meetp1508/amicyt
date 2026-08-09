@@ -121,6 +121,32 @@ def upsert_google_user(email: str, name: str | None = None) -> dict[str, str]:
     return {"email": email, "name": display}
 
 
+def set_password(email: str, password: str) -> dict[str, str]:
+    """Reset an existing account's password. Returns {email, name}.
+
+    Admin/operator path (no self-serve reset flow exists — nothing here verifies an email, so a
+    "forgot password" link would be a takeover primitive, not a feature).
+
+    Refuses a GOOGLE row for the same reason `authenticate` can never satisfy one: Google verified
+    that address and we never did, so writing a hash onto it would re-open exactly the standing
+    back door `upsert_google_user` closes.
+    """
+    email = normalize_email(email)
+    if len(password or "") < MIN_PASSWORD_LEN:
+        raise ValueError(f"Password must be at least {MIN_PASSWORD_LEN} characters.")
+
+    user = get_user(email)
+    if not user:
+        raise ValueError("No account with that email.")
+    if user.get("provider") == "google":
+        raise ValueError("That email is a Google account — it has no password to reset.")
+
+    get_supabase_admin().table("users").update(
+        {"password_hash": _hash_password(password)}
+    ).eq("email", email).execute()
+    return {"email": email, "name": _display(email, user.get("name"))}
+
+
 def authenticate(email: str, password: str) -> dict[str, str] | None:
     """Return {email, name} if the credentials are valid, else None.
 

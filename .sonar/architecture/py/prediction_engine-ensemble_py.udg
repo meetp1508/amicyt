@@ -1,0 +1,166 @@
+
+1.0PythonFrontend"1786072362067*py2.B³
+
+imports1
+
+extends2
+
+returns3
+
+	has param4
+
+module5
+
+
+class6
+
+function7
+"
+prediction_engine/ensemble.py9
+ 
+prediction_engine.ensemble11
+
+
+__future__12
+
+sklearn.base14
+
+sklearn.impute16
+
+sklearn.linear_model18
+
+sklearn.pipeline20
+
+sklearn.preprocessing22
+
+lightgbm.LGBMClassifier24
+
+lightgbm26
+
+xgboost.XGBClassifier28
+
+xgboost30
+)
+#prediction_engine.ensemble._members32
+	
+int34
+2
+,prediction_engine.ensemble.AveragingEnsemble36
+"
+sklearn.base.ClassifierMixin38
+ 
+sklearn.base.BaseEstimator40
+@
+:prediction_engine.ensemble.AveragingEnsemble.predict_proba42
+;
+5prediction_engine.ensemble.AveragingEnsemble.__init__44
+6
+0prediction_engine.ensemble.AveragingEnsemble.fit46
+:
+4prediction_engine.ensemble.AveragingEnsemble.predict48J
+
+8
+89 j¯
+ 
+10
+10115 *
+8 (
+
+13
+13125
+
+15
+15145
+
+17
+17165
+
+19
+19185
+
+21
+21205
+
+23
+23225
+
+25
+25245
+
+27
+27265
+
+29
+29285
+
+31
+31305
+
+33
+33327 210
+
+35
+35346
+
+37
+37366 210
+
+39
+39386
+
+41
+41406
+
+43
+43427 237
+
+45
+45447 237
+
+47
+47467 237
+
+49
+49487 237rì
+
+10131*
+8 (#
+
+10151*
+8 (8
+
+10171*
+8 ()
+
+10191*
+8 (4
+
+10211*
+8 (+
+
+10231*
+8 (1
+
+10251*
+8# #((
+
+10271*
+8# #((
+
+10291*
+8$ $(&
+
+10311*
+8$ $(&
+
+33354*
+8! !(
+
+37392*
+82 2(
+
+37412*
+82 2(
+
+45354*
+85	 5(

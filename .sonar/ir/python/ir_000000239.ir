@@ -1,0 +1,62 @@
+
+
+3int
+
+"patterns"str
+]T"Detected patterns + the caveat, so the numbers never travel without their context."str
+"patterns_note"str
+
+0intdf
+ô ô($
+list"–R
+P
+
+õ õ('patterns"2
+prediction_engine.featurescandlestick_patterns:+
+)
+
+ú ú("
+__bool__*:BboolH+
+)
+
+ú ú("#unaryop !#2!:Bbool "
+
+ú ú( *
+ú ú("í&
+$
+
+ù ù("#new-object#Bdict)
+'
+
+ù ù(	"#unknown-value#Blist(
+&
+
+ù ù("
+#is-exact#:	
+Bbool
+
+
+ù ù("
+#assume#::
+8
+
+ù ù("#set-field# __collection_size:	Bint"
+ 
+
+ù ù("	#map-set#:	
+
+ù ù("©&
+$
+
+û û(A"#new-object#Bdict"
+ 
+
+û û( "	#map-set#:#
+!
+
+û3 û(@"#unknown-value#"
+ 
+
+û" û(@"	#map-set#:
+
+û û(A*4/var/www/html/AI-Stock/prediction_engine/features.py

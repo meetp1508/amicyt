@@ -1,0 +1,95 @@
+
+1.0PythonFrontend"1786072364146*py2.BÄ
+
+imports1
+
+extends2
+
+returns3
+
+	has param4
+
+module5
+
+
+class6
+
+function7
+&
+!data_pipeline/backfill_sectors.py9
+$
+data_pipeline.backfill_sectors11
+
+
+__future__12
+!
+data_pipeline.ingest_prices14
+
+data_pipeline.sectors16
+
+	db.client18
+3
+-data_pipeline.backfill_sectors.ingest_indices20
+
+NoneType22
+)
+#data_pipeline.backfill_sectors.main24
+4
+.data_pipeline.backfill_sectors.tag_instruments26
+	
+int28J
+
+8
+89 jß
+ 
+10
+10115 *
+8 (
+
+13
+13125
+
+15
+15145
+
+17
+17165
+
+19
+19185
+
+21
+21207 210
+
+23
+23226
+
+25
+25247 210
+
+27
+27267 210
+
+29
+29286r¶
+
+10131*
+8 (#
+
+10151*
+8 (5
+
+10171*
+8 (N
+
+10191*
+8 (-
+
+21233*
+8 (
+
+25233*
+8N N(	
+
+27293*
+8( ((

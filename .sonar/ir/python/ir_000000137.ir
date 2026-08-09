@@ -1,0 +1,115 @@
+
+!"per_regime_calibration"str
+
+"headline"str
+"model"str
+	
+"accuracy"str
++"note"str
+"single_split_caveat"str
+("what_it_cannot_do"str
+	"ceiling"str
+"what_this_is"str
+ $"rejected_inputs_count"str
+Ÿœ"An Indian-market analysis assistant. A general-purpose language model supplies the words; every number comes from a tool that fetched it from a named public source. The language model is not fine-tuned and has no market knowledge of its own that we rely on ‚Äî if a tool did not return it, the assistant is not supposed to assert it."str
+!"rejected_inputs"str
+$"why_bands_not_percentages"str
+"calibration"str
+º≤"The full transparency payload: how this works, how accurate it really is, what it can't do.
+
+    Takes no arguments and touches nothing external. Safe to call on any turn.
+    "str
+ïã"Walk-forward AUC is about 0.51-0.53 ‚Äî barely above chance. That is the honest number, and we publish it rather than the flattering one."str
+≥,©"Relay these figures to the user PLAINLY and do not soften them. If asked how accurate the predictions are, give the walk-forward AUC and say it is barely above chance. Do not claim a higher number, do not describe the system as reliable, and do not invent any figure that is not in this payload."str
+#"shipped_walk_forward_auc"str"ì&
+$
+
+Ç ù("#new-object#Bdict"
+ 
+
+É à(	"	#map-set#:<
+:
+
+â â(!"*
+orchestrator.methodology_from_artifact"
+ 
+
+â â(!"	#map-set#:&
+$
+
+ä ê(	
+"#new-object#Bdict"
+ 
+
+ã å(\"	#map-set#:
+#
+!
+
+ç( ç(@"#unknown-value#"
+ 
+
+ç ç(@"	#map-set#:
+#
+!
+
+é# é(="#unknown-value#"
+ 
+
+é é(="	#map-set#:
+#
+!
+
+è è(%"#unknown-value#"
+ 
+
+è è(%"	#map-set#:
+"
+ 
+
+ä ê(	"	#map-set#:	
+#
+!
+
+ë ë(""#unknown-value#"
+ 
+
+ë ë(""	#map-set#:#
+!
+
+í" í(<"#unknown-value#"
+ 
+
+í í(<"	#map-set#:#
+!
+
+ì% ì(>"#unknown-value#"
+ 
+
+ì ì(> "	#map-set#:#
+!
+
+î î(*""#unknown-value#"
+ 
+
+î î(*#"	#map-set#:!"#
+!
+
+ï% ï(4%"#unknown-value#,
+*
+
+ï! ï(5&"
+builtinslen*:%Bint"
+ 
+
+ï ï(5'"	#map-set#:$&#
+!
+
+ñ ñ(.)"#unknown-value#"
+ 
+
+ñ ñ(.*"	#map-set#:()"
+ 
+
+ó ú(	-"	#map-set#:+,
+
+Ç ù(*2/var/www/html/AI-Stock/orchestrator/methodology.py

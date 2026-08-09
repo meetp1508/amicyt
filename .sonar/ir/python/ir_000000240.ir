@@ -1,0 +1,552 @@
+
+"vol_regime"str
+5"cdl_bull_5d"str
+í51.48float
+
+"ret_120d"str
+˜59.64float
+	"ret_60d"str
+ı50.24float
+¡49.93float
+√59.42float
+†4652int
+Á50.25float
+50.84float
+"dist_63d_high"str
+o"6m"str
+W"hammer"str
+~"up_rate_5d_hivol"str
+7"cdl_bias_1d"str
+⁄áœ"Pattern names are traditional labels, NOT predictions. up_rate_*_pct is how often a higher close actually followed this pattern in ~1.03M sessions of Nifty-500 history; edge_*_pp is that minus the unconditional baseline ({PATTERN_BASELINE_UP_RATE['5d']}% over 5 sessions, {PATTERN_BASELINE_UP_RATE['6m']}% over 6 months). Every edge is tiny and some patterns invert their own name (a 'bullish engulfing' precedes a below-average 5-day up-rate). Treat a pattern as chart context, never as a directional signal. `volume_confirmed` says the pattern formed on above-average volume, and `up_rate_*_on_this_volume_pct` is the measured up-rate in that volume bucket ‚Äî but the confirmed-vs-weak gap is ~1pp and inconsistent in sign, so do NOT present a volume-confirmed pattern as a 'stronger' signal; it is the same chart context on heavier turnover."str
+Õ51.21float
+"ma50_to_ma200"str
+€16458int
+ò51.19float
+Â32612int
+≈59.25float
+ñ14712int
+("sect_excess_ret_60d"str
+b"bearish engulfing"str
+{"n"str
+≥8451int
++"has_sector_index"str
+	"bb_pos"str
+s"doji"str
+ö51.58float
+µ11818int
+«15150int
+¸49.97float
+’51.08float
+"ret_5d"str
+l"5d"str
+'"sect_excess_ret_20d"str
+π49.63float
+à60.30float
+	"vol_20d"str
+ú62.70float
+v50.86float
+›45393int
+m50.99float
+"mkt_trend_50"str
+Æ49.75float
+L"vwap_dist_20"str
+"excess_ret_60d"str
+"rsi_slope_5"str
+û61.57float
+∞59.71float
+œ59.26float
+*"sect_trend_50"str
+®59.83float
+"dist_52w_low"str
+Ÿ58.91float
+"price_to_ma50"str
+È50.94float
+
+"mom_12_1"str
+"price_to_ma20"str
+ã32487int
+ª59.31float
+"rsi_14"str
+a"shooting star"str
+Ä59.37float
+6"cdl_bear_5d"str
+”51.62float
+"macd_hist_norm"str
+K"obv_slope_20"str
+Ñ14930int
+ä	"n_hivol"str
+Î60.05float
+y60.40float
+c"evening star"str
+
+"adx_14"str
+"macd_line_norm"str
+"excess_ret_20d"str
+¢9953int
+é82073int
+ç	"n_lovol"str
+Ñ"up_rate_6m_hivol"str
+@"vix_elevated"str
+ø49.28float
+—62420int
+Ì60.22float
+A"vix_x_mom"str
+u"up_rate_5d"str
+"ma50_slope_20"str
+…19590int
+Y"morning star"str
+"price_to_ma200"str
+Ç5797int
+á"up_rate_6m_lovol"str
+Ö60.74float
+	"ret_20d"str
+Ç51.18float
+Å"up_rate_5d_lovol"str
+„60.15float
+NoneNoneType
+?"vix_level_z"str
+"excess_ret_120d"str
+™20514int
+"volume_ratio"str
+|116129int
+Ω35024int
+˘20917int
+î61.93float
+I"mfi_14"str
+"mkt_above_ma200"str
+¶49.79float
+p59.77float
+ôè"Feature engineering ‚Äî technical + market-relative indicators (Step 2).
+
+Pure local math via pandas-ta on OHLCV data (no API, no key). Features are kept
+RELATIVE / NORMALIZED so they mean the same thing on any stock ‚Äî that's what lets one
+model trained on ~Nifty 200 generalize to any NSE symbol at inference.
+
+v2 signal focus: the two factors with documented cross-sectional predictive power ‚Äî
+**momentum** (a 20/60/120-day return ladder + ADX trend strength) and **relative
+strength vs the market** (excess returns vs Nifty + market regime). Both train.py and
+infer.py must pass the same market (Nifty) frame so FEATURE_COLUMNS stays consistent.
+"str
+Ô14484int
+"dist_52w_high"str
+
+#0int
+¨49.78float
+"regime_mom"str
+·50.62float
+x"up_rate_6m"str
+J"cmf_20"str
+◊60.20float
+˛60.39float
+Ò17871int
+X"bullish engulfing"str
+)"sect_excess_ret_120d"str list"ÿ1-
++
+ ("annotations"?python-unknown?8
+6
+ 3(FEATURE_COLUMNS"#unknown-value#Blist&
+$
+ 3(!"
+#is-exact#: Bbool
+
+ 3(""
+#assume#:!8
+6
+ 3($"#set-field# __collection_size:#Bint<
+:
+ 3(%FEATURE_COLUMNS"?python-unknown?*Blist5
+3
+5 5(P&_TA_ONLY"?python-unknown?:%Blist7
+5
+9 @(,SECTOR_COLUMNS"#unknown-value#Blist&
+$
+9 @(-"
+#is-exact#:, Bbool
+
+9 @(."
+#assume#:-8
+6
+9 @(/"#set-field# __collection_size:,#Bint&
+$
+9 @(0"#array-add-last#:,'&
+$
+9 @(1"#array-add-last#:,(&
+$
+9 @(2"#array-add-last#:,)&
+$
+9 @(3"#array-add-last#:,*&
+$
+9 @(4"#array-add-last#:,+7
+5
+D H(8CANDLE_COLUMNS"#unknown-value#Blist&
+$
+D H(9"
+#is-exact#:8 Bbool
+
+D H(:"
+#assume#:98
+6
+D H(;"#set-field# __collection_size:8#Bint&
+$
+D H(<"#array-add-last#:85&
+$
+D H(="#array-add-last#:86&
+$
+D H(>"#array-add-last#:874
+2
+P T(BVIX_COLUMNS"#unknown-value#Blist&
+$
+P T(C"
+#is-exact#:B Bbool
+
+P T(D"
+#assume#:C8
+6
+P T(E"#set-field# __collection_size:B#Bint&
+$
+P T(F"#array-add-last#:B?&
+$
+P T(G"#array-add-last#:B@&
+$
+P T(H"#array-add-last#:BA7
+5
+[ `(MVOLUME_COLUMNS"#unknown-value#Blist&
+$
+[ `(N"
+#is-exact#:M Bbool
+
+[ `(O"
+#assume#:N8
+6
+[ `(P"#set-field# __collection_size:M#Bint&
+$
+[ `(Q"#array-add-last#:MI&
+$
+[ `(R"#array-add-last#:MJ&
+$
+[ `(S"#array-add-last#:MK&
+$
+[ `(T"#array-add-last#:ML%
+#
+d e('U"	#binop +#2+:%,8BM,
+*
+d e((VALL_FEATURE_COLUMNS"#id#:U<
+:
+
+» »(CZ_TEXTBOOK_BULLISH"#unknown-value#Blist(
+&
+
+» »(C["
+#is-exact#:Z Bbool
+
+
+» »(C\"
+#assume#:[:
+8
+
+» »(C]"#set-field# __collection_size:Z#Bint(
+&
+
+» »(C^"#array-add-last#:ZW(
+&
+
+» »(C_"#array-add-last#:ZX(
+&
+
+» »(C`"#array-add-last#:ZY<
+:
+
+… …(Jd_TEXTBOOK_BEARISH"#unknown-value#Blist(
+&
+
+… …(Je"
+#is-exact#:d Bbool
+
+
+… …(Jf"
+#assume#:e:
+8
+
+… …(Jg"#set-field# __collection_size:d#Bint(
+&
+
+… …(Jh"#array-add-last#:da(
+&
+
+… …(Ji"#array-add-last#:db(
+&
+
+… …(Jj"#array-add-last#:dc@
+>
+
+Ÿ Ÿ(5kPATTERN_BASELINE_UP_RATE"#new-object#Bdict"
+ 
+
+Ÿ Ÿ('n"	#map-set#:klm"
+ 
+
+Ÿ) Ÿ(4q"	#map-set#:kop5
+3
+
+⁄ (rPATTERN_STATS"#new-object#Bdict&
+$
+
+€ ›(ft"#new-object#Bdict"
+ 
+
+€ €( w"	#map-set#:tuv"
+ 
+
+€" €(5z"	#map-set#:txy"
+ 
+
+€7 €(B}"	#map-set#:t{|#
+!
+
+‹ ‹(&Ä"	#map-set#:t~%
+#
+
+‹( ‹(AÉ"	#map-set#:tÅÇ%
+#
+
+› ›(&Ü"	#map-set#:tÑÖ%
+#
+
+›( ›(Aâ"	#map-set#:táà%
+#
+
+›C ›(Så"	#map-set#:täã%
+#
+
+›U ›(eè"	#map-set#:tçé#
+!
+
+€ ›(fê"	#map-set#:rst'
+%
+
+ﬁ ‡(fë"#new-object#Bdict%
+#
+
+ﬁ ﬁ("ì"	#map-set#:ëuí%
+#
+
+ﬁ$ ﬁ(7ï"	#map-set#:ëxî%
+#
+
+ﬁ9 ﬁ(Có"	#map-set#:ë{ñ%
+#
+
+ﬂ ﬂ((ô"	#map-set#:ë~ò&
+$
+
+ﬂ* ﬂ(Cõ"	#map-set#:ëÅö&
+$
+
+‡ ‡((ù"	#map-set#:ëÑú&
+$
+
+‡* ‡(Cü"	#map-set#:ëáû&
+$
+
+‡E ‡(T°"	#map-set#:ëä†&
+$
+
+‡V ‡(e£"	#map-set#:ëç¢$
+"
+
+ﬁ ‡(f§"	#map-set#:rWë'
+%
+
+· „(n•"#new-object#Bdict%
+#
+
+· ·()ß"	#map-set#:•u¶%
+#
+
+·+ ·(>©"	#map-set#:•x®%
+#
+
+·@ ·(J´"	#map-set#:•{™%
+#
+
+‚ ‚(/≠"	#map-set#:•~¨&
+$
+
+‚1 ‚(JØ"	#map-set#:•ÅÆ&
+$
+
+„ „(/±"	#map-set#:•Ñ∞%
+#
+
+„1 „(J≤"	#map-set#:•áp&
+$
+
+„L „([¥"	#map-set#:•ä≥&
+$
+
+„] „(m∂"	#map-set#:•çµ$
+"
+
+· „(n∑"	#map-set#:ra•'
+%
+
+‰ Ê(s∏"#new-object#Bdict%
+#
+
+‰ ‰(-∫"	#map-set#:∏uπ%
+#
+
+‰/ ‰(Bº"	#map-set#:∏xª%
+#
+
+‰D ‰(Næ"	#map-set#:∏{Ω%
+#
+
+Â Â(3¿"	#map-set#:∏~ø&
+$
+
+Â5 Â(N¬"	#map-set#:∏Å¡&
+$
+
+Ê Ê(3ƒ"	#map-set#:∏Ñ√&
+$
+
+Ê5 Ê(N∆"	#map-set#:∏á≈&
+$
+
+ÊP Ê(`»"	#map-set#:∏ä«&
+$
+
+Êb Ê(r "	#map-set#:∏ç…$
+"
+
+‰ Ê(sÀ"	#map-set#:rX∏'
+%
+
+Á È(sÃ"#new-object#Bdict%
+#
+
+Á Á(-Œ"	#map-set#:ÃuÕ%
+#
+
+Á/ Á(B–"	#map-set#:Ãxœ%
+#
+
+ÁD Á(N“"	#map-set#:Ã{—%
+#
+
+Ë Ë(3‘"	#map-set#:Ã~”&
+$
+
+Ë5 Ë(N÷"	#map-set#:ÃÅ’&
+$
+
+È È(3ÿ"	#map-set#:ÃÑ◊&
+$
+
+È5 È(N⁄"	#map-set#:ÃáŸ&
+$
+
+ÈP È(`‹"	#map-set#:Ãä€&
+$
+
+Èb È(rﬁ"	#map-set#:Ãç›$
+"
+
+Á È(sﬂ"	#map-set#:rbÃ'
+%
+
+Í Ï(n‡"#new-object#Bdict%
+#
+
+Í Í((‚"	#map-set#:‡u·%
+#
+
+Í* Í(=‰"	#map-set#:‡x„%
+#
+
+Í? Í(IÊ"	#map-set#:‡{Â%
+#
+
+Î Î(.Ë"	#map-set#:‡~Á&
+$
+
+Î0 Î(IÍ"	#map-set#:‡ÅÈ&
+$
+
+Ï Ï(.Ï"	#map-set#:‡ÑÎ&
+$
+
+Ï0 Ï(IÓ"	#map-set#:‡áÌ&
+$
+
+ÏK Ï(["	#map-set#:‡äÔ&
+$
+
+Ï] Ï(mÚ"	#map-set#:‡çÒ$
+"
+
+Í Ï(nÛ"	#map-set#:rY‡'
+%
+
+Ì Ô(mÙ"#new-object#Bdict%
+#
+
+Ì Ì((ˆ"	#map-set#:Ùuı%
+#
+
+Ì* Ì(=¯"	#map-set#:Ùx˜%
+#
+
+Ì? Ì(I˙"	#map-set#:Ù{˘$
+"
+
+Ó Ó(.˚"	#map-set#:Ù~&
+$
+
+Ó0 Ó(I˝"	#map-set#:ÙÅ¸&
+$
+
+Ô Ô(.ˇ"	#map-set#:ÙÑ˛&
+$
+
+Ô0 Ô(IÅ"	#map-set#:ÙáÄ&
+$
+
+ÔK Ô(ZÉ"	#map-set#:ÙäÇ&
+$
+
+Ô\ Ô(lÖ"	#map-set#:ÙçÑ$
+"
+
+Ì Ô(mÜ"	#map-set#:rcÙ/
+-
+Ú ˝(àPATTERNS_NOTE"#id#:áBstr'
+%
+Ä ãâ%closure"#new-object#3
+1
+Ä ãä"#set-field# _TEXTBOOK_BULLISH:âZ3
+1
+Ä ãã"#set-field# _TEXTBOOK_BEARISH:âd+
+)
+Ä ãå"?python-partial-apply?:â'
+%
+ã Úç%closure"#new-object#5
+3
+ã Úé"!#set-field# ALL_FEATURE_COLUMNS:çV+
+)
+ã Úè"?python-partial-apply?:ç'
+%
+Ú ™ê%closure"#new-object#/
+-
+Ú ™ë"#set-field# PATTERN_STATS:êr:
+8
+Ú ™í"&$#set-field# PATTERN_BASELINE_UP_RATE:êk+
+)
+Ú ™ì"?python-partial-apply?:ê'
+%
+ô üî%closure"#new-object#0
+.
+ô üï"#set-field# PATTERNS_NOTE:îà+
+)
+ô üñ"?python-partial-apply?:î *4/var/www/html/AI-Stock/prediction_engine/features.py

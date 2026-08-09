@@ -1,0 +1,371 @@
+
+"2 of 4"str
+	"learner"str
+T"candidate"str
+o"India VIX"str
+ÚË"The honest numbers, in one place ‚Äî backs get_methodology (master-plan-v6 ¬ß1). ZERO cost.
+
+No network, no database, no LLM call. Every figure below already existed inside the repo ‚Äî in
+`prediction_engine/train.py`'s measured-result blocks, in `model.pkl`'s own metrics, and in
+CLAUDE.md's hard rules ‚Äî and none of it was reachable by a user. This module is the seam that
+makes "how accurate are you really?" answerable with the real number instead of a dodge.
+
+WHY A MODULE OF CONSTANTS RATHER THAN A LIVE READ. Most of this *is* read live from the shipped
+artifact (see `_from_artifact`), because a retrain must never leave the published accuracy stale.
+But three classes of figure cannot be: the walk-forward ECEs and the ensemble's walk-forward AUC
+come from `train.py --calibrate` / `--compare-models`, which are separate measurement runs whose
+output is recorded in comments, not saved into model.pkl. Those are transcribed here WITH the
+command that reproduces them, so a reader can re-derive any number we publish. A figure with no
+stated provenance is exactly the kind of confident unverifiable claim this whole page exists to
+argue against.
+
+The asymmetry is deliberate and matches CLAUDE.md hard-rule #2: what can be checked live, is.
+
+`tests/test_methodology.py` pins the artifact-derived half against model.pkl and the rejected-input
+half against `features.FEATURE_COLUMNS`, so a retrain or a shipped candidate that contradicts this
+page fails the suite rather than quietly publishing a lie.
+"str
+ìvâ"a display-only fact (`volatility_regime`) with its 1-year percentile ‚Äî it tells you how much weight a technical signal deserves today"str
+"walk_forward_auc"str
+O"why"str
+80.2699float
+#U"Sector-relative momentum"str
+1"metric"str
+_"still_shipped_as"str
+˚PÒ"Worse at both horizons on both metrics. Two structural reasons: a regime runs for months, so a contiguous calibration window often contains none of it (at 6m the bear slice was empty in 3 of 4 folds); and the overconfidence is not a calibration bug at all ‚Äî the tape-to-outcome relationship is non-stationary, so fitting the stale one harder degrades out of sample."str
+1L("ECE 0.2699 -> 0.2785, won 2 of 4 folds"str
+"source"str
+1Ä'"a display-only fact (`market_regime`)"str
+?Ñ5"Volume signals (MFI, CMF, OBV slope, VWAP distance)"str
+ª]±"Momentum vs the stock's own sector index is noise (5d p=0.50, 6m p=0.46). A later ablation appeared to favour it, but decomposing the set showed the whole gain came from a static 'this sector has an NSE index' flag ‚Äî a proxy for being a large, liquid index constituent. The model was learning which stocks are big, not sector strength. That is a selection artifact, and it would have made our edge a size bet in a sector costume."str
+0.5136float
+f†\"It cannot see a corporate action, an earnings surprise, or a news event before it happens."str
+C"tested and rejected"str
+q"2026-07-12"str
+\"reason"str
+"5d"str
+û?î"Segmented by market regime, the 6-month model's directional calls in a RISING market were right less often than a coin flip, while it went on saying 'up'; in a falling market it was right about seven times in ten. Pooled, those two errors cancel and the calibration looks fine ‚Äî which is exactly how a broken thing hides. So inside the 'Roughly an even chance' band the model now reports NO direction at all, and the assistant is forbidden from manufacturing a lean from it. A hedge word does not make an unfounded claim honest."str
+H?"ensemble (XGBoost + LightGBM + logistic regression, averaged)"str
+ 0.5320float
++W""2026-07-09, re-tested 2026-07-12"str
+—õ∆"Expect high-50s to mid-60s percent on the best 6-month calls, not 80%+. Our walk-forward AUC is barely above 0.5, i.e. barely above chance. This is a technical-only model predicting ABSOLUTE direction of a single stock, which is close to the hardest version of the problem and matches what decades of market-efficiency research would predict. Five candidate inputs have now been tested and rejected; that is not bad luck, it is the ceiling. If this system ever showed sustained 80%+ on 6-month direction, the correct response would be to hunt for a lookahead bug, not to trust it."str
+Ü"2026-07-22"str
+®*û"+0.0155 over the single XGBoost. This is a RANKING gain (AUC). It does not fix calibration, which is the part that is actually broken ‚Äî see `calibration`."str
+RùH"It does not place trades, and it never will ‚Äî this is analysis only."str
+("3 of 4"str
+zãp"display-only facts ‚Äî the volume/OBV/MFI snapshot, pattern volume-confirmation, and the thin-liquidity caveat"str
+2`)"a display-only fact (`sector_relative`)"str
+qkh"a display-only fact carrying its MEASURED up-rate and edge, with no 'bullish'/'bearish' label attached"str
+""baseline_it_beat"str
+Z
+"rejected"str
+…tø"Not merely no better ‚Äî measurably worse at both horizons (5d -0.0045, 6m -0.0060), winning only 1 of 4 folds each. A weak learner handed a noisy market-wide input mostly learns the noise."str
+B"status"str
+4"walk_forward_ece"str
+f"2026-07-09"str
+%0.5165float
+60.0636float
+F"2026-07-14"str
+çôÇ"The model computes a calibrated probability internally, and you are never shown it. That is deliberate. A number like '68%' reads as a measurement, and at the accuracy above it is not one ‚Äî the walk-forward calibration error at 6 months is ~0.27, so a published '68%' could honestly be anywhere from a coin flip to near-certain. A band says the same thing without implying a precision we do not have. Everything else the assistant tells you ‚Äî price, RSI, moving averages, P/E, ROE, revenue ‚Äî is a real current fact and is always quoted exactly, so you can check it yourself. The band is the only deliberately soft thing in any answer."str
+E
+"measured"str
+\üR"It has no private information: every figure comes from a public source it names."str
+¸.Ú"A single test split can be a lucky window. Ours is: the 6-month model scores AUC 0.578 on it and 0.532 walk-forward across four folds. Walk-forward is the number we publish, because it is the one that survives being measured more than once."str
+"note"str
+NoneNoneType
+8/"python -m prediction_engine.train --calibrate"str
+d"Candlestick patterns"str
+í0int
+è2Ö"ECE (expected calibration error) ‚Äî how far the stated likelihood sits from the realized frequency. 0 is perfect; lower is better."str
+RûH"It cannot tell you what a stock will be worth. No price targets, ever."str
+€i—"5d -0.0005, 6m -0.0036 walk-forward AUC. Separately, the textbook NAMES are unearned: measured over ~1.03M sessions a 'bullish engulfing' precedes a BELOW-average 5-day up-rate (49.63% vs a 50.99% baseline)."str
+#"folds_won_vs_alternative"str
+Y	"verdict"str
+"6m"str
+"single XGBoost"str
+;	"reading"str
+!z"Per-regime calibration"str
+b°X"A stock listed too recently gets NO band at all rather than a confident-looking guess."str
+1J("ECE 0.0636 -> 0.0835, won 1 of 4 folds"str
+Åx"The ensemble was tested here too and gained +0.0001 across 2 of 4 folds ‚Äî a coin flip, so 5d stays a single XGBoost."str
+5,"python -m prediction_engine.train --ablate"str
+H"result"str
+î<ä"The 5-day bands are roughly calibrated. THE 6-MONTH BANDS ARE NOT: an ECE of ~0.27 walk-forward means the 6-month likelihoods are materially off, much worse than the single-split reliability diagram suggests. Treat a 6-month band as a weak hint, not a measurement."str
+=4"python -m prediction_engine.train --compare-models"str
+≤âß"The cleanest-looking candidate yet ‚Äî a single-seed ablation read +0.0023 at 5d winning 4 of 4 folds. It did not survive decomposition: across 3 seeds x 4 folds the gain collapsed to +0.0004 (6 of 12 folds, t=0.75). The baseline itself moved by as much on the seed alone. It was a lucky seed."str	èlist"Ã$-
++
+ ("annotations"?python-unknown?%
+#
+ (Any"?python-unknown?*
+(
+ (C_CMD_COMPARE"#id#:Bstr,
+*
+   (@_CMD_CALIBRATE"#id#:Bstr)
+'
+! !(:	_CMD_ABLATE"#id#:Bstr>
+<
+* <(
+SHIPPED_WALK_FORWARD_AUC"#new-object#Bdict$
+"
++
+ 2("#new-object#Bdict 
+
+, ,(#"	#map-set#: 
+
+- -(""	#map-set#: 
+
+. .(,"	#map-set#: 
+
+/ 0(7"	#map-set#: 
+
+1 1("	#map-set#: 
+
++ 2("	#map-set#:
+$
+"
+3
+ ;("#new-object#Bdict 
+
+4 4(R"	#map-set#: 
+
+5 5("!"	#map-set#: $
+"
+6 6(U#"#new-object#Bdict 
+
+6 6(8$"	#map-set#:# 
+
+6: 6(T&"	#map-set#:#% 
+
+6 6(U'"	#map-set#:"# 
+
+7 7(,)"	#map-set#:( 
+
+8 9(_+"	#map-set#:* 
+
+: :(,"	#map-set#: 
+
+3 ;(-"	#map-set#:
+8
+6
+A E(/SINGLE_SPLIT_IS_OPTIMISTIC"#id#:.Bstr1
+/
+I T(0CALIBRATION"#new-object#Bdict 
+
+J K(B3"	#map-set#:012$
+"
+L L(45"#new-object#Bdict 
+
+L L(%7"	#map-set#:56 
+
+L' L(39"	#map-set#:58 
+
+L L(4:"	#map-set#:045 
+
+M R(="	#map-set#:0;< 
+
+S S(>"	#map-set#:0,
+*
+X _(@REGIME_HONESTY"#id#:?Bstr@
+>
+b m(AREGIME_CALIBRATION_VERDICT"#new-object#Bdict 
+
+c c(#D"	#map-set#:ABC 
+
+d d(G"	#map-set#:AEF$
+"
+e f(>I"#new-object#Bdict 
+
+e e(=K"	#map-set#:IJ 
+
+f f(=M"	#map-set#:IL 
+
+e f(>N"	#map-set#:AHI 
+
+g k(-Q"	#map-set#:AOP 
+
+l l(R"	#map-set#:A$
+"
+s (S"#new-object#Bdict 
+
+t t(/V"	#map-set#:STU 
+
+u u(6X"	#map-set#:SEW 
+
+v v(["	#map-set#:SYZ 
+
+w |(:^"	#map-set#:S\] 
+
+} }(Ea"	#map-set#:S_` 
+
+~ ~(b"	#map-set#:S	&
+$
+
+Ä ä(c"#new-object#Bdict"
+ 
+
+Å Å(+e"	#map-set#:cTd"
+ 
+
+Ç Ç( g"	#map-set#:cEf"
+ 
+
+É É(h"	#map-set#:cYZ"
+ 
+
+Ñ Ü(Pj"	#map-set#:c\i"
+ 
+
+á à(Bl"	#map-set#:c_k"
+ 
+
+â â(m"	#map-set#:c	&
+$
+
+ã ï(n"#new-object#Bdict"
+ 
+
+å å( p"	#map-set#:nTo"
+ 
+
+ç ç( r"	#map-set#:nEq"
+ 
+
+é é(s"	#map-set#:nYZ"
+ 
+
+è ë(@u"	#map-set#:n\t"
+ 
+
+í ì(`w"	#map-set#:n_v"
+ 
+
+î î(x"	#map-set#:n	&
+$
+
+ñ ù(y"#new-object#Bdict"
+ 
+
+ó ó(-{"	#map-set#:yTz"
+ 
+
+ò ò( |"	#map-set#:yEF"
+ 
+
+ô ô(}"	#map-set#:yYZ$
+"
+
+ö ö(3~"#array-read#:AO"
+ 
+
+ö ö(3"	#map-set#:y\~$
+"
+
+õ õ(CÅ"	#map-set#:y_Ä#
+!
+
+ú ú( Ç"	#map-set#:y'
+%
+
+û ©(É"#new-object#Bdict%
+#
+
+ü ü(JÖ"	#map-set#:ÉTÑ%
+#
+
+† †( á"	#map-set#:ÉEÜ$
+"
+
+° °(à"	#map-set#:ÉYZ%
+#
+
+¢ •(Uä"	#map-set#:É\â%
+#
+
+¶ ß(Rå"	#map-set#:É_ã$
+"
+
+® ®(ç"	#map-set#:É	:
+8
+	r ™(éREJECTED_INPUTS"#unknown-value#Blist*
+(
+	r ™(ê"
+#is-exact#:éèBbool 
+
+	r ™(ë"
+#assume#:ê<
+:
+	r ™(ì"#set-field# __collection_size:éíBint)
+'
+	r ™(î"#array-add-last#:éS)
+'
+	r ™(ï"#array-add-last#:éc)
+'
+	r ™(ñ"#array-add-last#:én)
+'
+	r ™(ó"#array-add-last#:éy*
+(
+	r ™(ò"#array-add-last#:éÉ;
+9
+¨ ¥(öWHY_BANDS_NOT_PERCENTAGES"#id#:ôBstr0
+.
+∂ æ(úHONEST_CEILING"#id#:õBstr=
+;
+
+¿ ∆(¢WHAT_IT_CANNOT_DO"#unknown-value#Blist+
+)
+
+¿ ∆(£"
+#is-exact#:¢èBbool!
+
+
+¿ ∆(§"
+#assume#:£=
+;
+
+¿ ∆(•"#set-field# __collection_size:¢íBint+
+)
+
+¿ ∆(¶"#array-add-last#:¢ù+
+)
+
+¿ ∆(ß"#array-add-last#:¢û+
+)
+
+¿ ∆(®"#array-add-last#:¢ü+
+)
+
+¿ ∆(©"#array-add-last#:¢†+
+)
+
+¿ ∆(™"#array-add-last#:¢°'
+%
+… ˝´%closure"#new-object#%
+#
+… ˝¨"#set-field# Any:´0
+.
+… ˝≠"#set-field# REGIME_HONESTY:´@+
+)
+… ˝Æ"?python-partial-apply?:´'
+%
+˝ ûØ%closure"#new-object#%
+#
+˝ û∞"#set-field# Any:Ø:
+8
+˝ û±"&$#set-field# SHIPPED_WALK_FORWARD_AUC:Ø
+<
+:
+˝ û≤"(&#set-field# SINGLE_SPLIT_IS_OPTIMISTIC:Ø/1
+/
+˝ û≥"#set-field# HONEST_CEILING:Øú-
++
+˝ û¥"#set-field# CALIBRATION:Ø0<
+:
+˝ ûµ"(&#set-field# REGIME_CALIBRATION_VERDICT:ØA<
+:
+˝ û∂"'%#set-field# WHY_BANDS_NOT_PERCENTAGES:Øö2
+0
+˝ û∑"#set-field# REJECTED_INPUTS:Øé4
+2
+˝ û∏"#set-field# WHAT_IT_CANNOT_DO:Ø¢+
+)
+˝ ûπ"?python-partial-apply?:Ø *2/var/www/html/AI-Stock/orchestrator/methodology.py

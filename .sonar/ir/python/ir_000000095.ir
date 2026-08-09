@@ -1,0 +1,5 @@
+
+VM"canonical symbol -> raw yfinance ticker (mirrors sectors.index_yf_tickers)."str":(
+&
+! !(C"?python-unknown?Bdict
+! !(C*6/var/www/html/AI-Stock/data_pipeline/market_indices.py

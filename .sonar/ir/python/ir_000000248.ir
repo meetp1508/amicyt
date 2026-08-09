@@ -1,0 +1,535 @@
+
+!@"read price for context"str
+!"search_news"str
+ﬁ"directional band"str
+n"discovery"str
+!~"get_portfolio_overview"str
+"P"read price & technicals"str
+}"portfolio"str
+@7"the price right now, with the timestamp it belongs to"str
+&1"check P/E, ROE/ROCE, growth"str
+´"get_fund_overview"str
+"get_quote"str
+NoneNoneType
+4¨*"NAV, category, CAGRs and the fund screen"str
+1–'"margin of safety vs Graham's criteria"str
+8é."all named companies side by side in one call"str
+
+0int
+Bù8"the real measured accuracy, limits and rejected inputs"str
+◊"price & technicals"str
+UªK"real, established funds in the fitting category ‚Äî facts, not a buy list"str
+å	"compare"str
+∫"suggest_funds"str
+π"fund_suggest"str
+…"valuation & quality"str
+õ"methodology"str
+ "news"str
+.p%"screen the market for the shortlist"str
+/"valuation"str
+¶ú"Explicit planner pass ‚Äî the Phase-1 "Planning" pattern.
+
+Before the ReAct loop runs, we sketch WHICH tools to use and in what order, then hand that to
+the model as a soft hint (it may follow or override) and surface it to the user as an
+inspectable "Planned:" trace. This makes the agent's reasoning visible and teaches the
+plan-then-act pattern.
+
+Two modes:
+  ‚Ä¢ heuristic (default, ZERO LLM calls) ‚Äî reuse the Phase-0 intent classifier
+    (orchestrator/intent.py) to map question_type ‚Üí an ordered tool list. Free-tier-safe.
+  ‚Ä¢ llm (gated behind PLANNER_LLM=1) ‚Äî one JSON planning call to Gemini. Implemented but INERT
+    until billing is on, so nothing extra is spent on the free tier.
+
+Best-effort throughout: any hiccup degrades to an empty plan (the loop still works fine).
+"str
+W"get_prediction"str
+™"fund"str
+"price"str
+»
+"analysis"str
+C:"read the whole book: P&L, sector exposure, concentration"str
+ú"get_methodology"str
+#X"get the directional band"str
+8"get_value_score"str
+ ""pull recent headlines"str
+_"scan for catalysts"str
+ç"compare_symbols"str
+Â"recent headlines"str
+0"get_fundamentals"str
+79."score it against Graham's defensive criteria"str
+"get_price_history"str
+0'"recent candles for change/52w context"str
+O	"outlook"str
+o"scan_market"str		tuplelist"ÿC-
++
+ ("annotations"?python-unknown?(
+&
+ (intent"?python-unknown?,
+*
++ M(_PLANS"#new-object#Bdict(
+&
+ (N"#unknown-value#Btuple&
+$
+ (N
+"
+#is-exact#:	Bbool
+
+ (N"
+#assume#:
+8
+6
+ (N"#set-field# __collection_size:Bint&
+$
+ (N"#array-add-last#:&
+$
+ (N"#array-add-last#:(
+&
+ (F"#unknown-value#Btuple&
+$
+ (F"
+#is-exact#:	Bbool
+
+ (F"
+#assume#:8
+6
+ (F"#set-field# __collection_size:Bint&
+$
+ (F"#array-add-last#:&
+$
+ (F"#array-add-last#:'
+%
+ (G"#unknown-value#Blist&
+$
+ (G"
+#is-exact#:Bbool
+
+ (G"
+#assume#:8
+6
+ (G"#set-field# __collection_size:Bint&
+$
+ (G"#array-add-last#:&
+$
+ (G"#array-add-last#: 
+
+ (G"	#map-set#:(
+&
+! !(0#"#unknown-value#Btuple&
+$
+! !(0$"
+#is-exact#:#	Bbool
+
+! !(0%"
+#assume#:$8
+6
+! !(0&"#set-field# __collection_size:#Bint&
+$
+! !(0'"#array-add-last#:#!&
+$
+! !(0("#array-add-last#:#"'
+%
+  !(1)"#unknown-value#Blist&
+$
+  !(1*"
+#is-exact#:)Bbool
+
+  !(1+"
+#assume#:*8
+6
+  !(1,"#set-field# __collection_size:)Bint&
+$
+  !(1-"#array-add-last#:)# 
+
+  !(1."	#map-set#: )(
+&
+& &(;2"#unknown-value#Btuple&
+$
+& &(;3"
+#is-exact#:2	Bbool
+
+& &(;4"
+#assume#:38
+6
+& &(;5"#set-field# __collection_size:2Bint&
+$
+& &(;6"#array-add-last#:20&
+$
+& &(;7"#array-add-last#:21(
+&
+' '(K:"#unknown-value#Btuple&
+$
+' '(K;"
+#is-exact#::	Bbool
+
+' '(K<"
+#assume#:;8
+6
+' '(K="#set-field# __collection_size::Bint&
+$
+' '(K>"#array-add-last#::8&
+$
+' '(K?"#array-add-last#::9(
+&
+( ((7A"#unknown-value#Btuple&
+$
+( ((7B"
+#is-exact#:A	Bbool
+
+( ((7C"
+#assume#:B8
+6
+( ((7D"#set-field# __collection_size:ABint&
+$
+( ((7E"#array-add-last#:A&
+$
+( ((7F"#array-add-last#:A@'
+%
+% ((8G"#unknown-value#Blist&
+$
+% ((8H"
+#is-exact#:GBbool
+
+% ((8I"
+#assume#:H8
+6
+% ((8J"#set-field# __collection_size:GBint&
+$
+% ((8K"#array-add-last#:G2&
+$
+% ((8L"#array-add-last#:G:&
+$
+% ((8M"#array-add-last#:GA 
+
+% ((8N"	#map-set#:/G(
+&
+* *(8Q"#unknown-value#Btuple&
+$
+* *(8R"
+#is-exact#:Q	Bbool
+
+* *(8S"
+#assume#:R8
+6
+* *(8T"#set-field# __collection_size:QBint&
+$
+* *(8U"#array-add-last#:Q&
+$
+* *(8V"#array-add-last#:QP(
+&
++ +(6Y"#unknown-value#Btuple&
+$
++ +(6Z"
+#is-exact#:Y	Bbool
+
++ +(6["
+#assume#:Z8
+6
++ +(6\"#set-field# __collection_size:YBint&
+$
++ +(6]"#array-add-last#:YW&
+$
++ +(6^"#array-add-last#:YX(
+&
+, ,(-`"#unknown-value#Btuple&
+$
+, ,(-a"
+#is-exact#:`	Bbool
+
+, ,(-b"
+#assume#:a8
+6
+, ,(-c"#set-field# __collection_size:`Bint&
+$
+, ,(-d"#array-add-last#:`!&
+$
+, ,(-e"#array-add-last#:`_'
+%
+) ,(.f"#unknown-value#Blist&
+$
+) ,(.g"
+#is-exact#:fBbool
+
+) ,(.h"
+#assume#:g8
+6
+) ,(.i"#set-field# __collection_size:fBint&
+$
+) ,(.j"#array-add-last#:fQ&
+$
+) ,(.k"#array-add-last#:fY&
+$
+) ,(.l"#array-add-last#:f` 
+
+) ,(.m"	#map-set#:Of(
+&
+. .(>q"#unknown-value#Btuple&
+$
+. .(>r"
+#is-exact#:q	Bbool
+
+. .(>s"
+#assume#:r8
+6
+. .(>t"#set-field# __collection_size:qBint&
+$
+. .(>u"#array-add-last#:qo&
+$
+. .(>v"#array-add-last#:qp'
+%
+- .(?w"#unknown-value#Blist&
+$
+- .(?x"
+#is-exact#:wBbool
+
+- .(?y"
+#assume#:x8
+6
+- .(?z"#set-field# __collection_size:wBint&
+$
+- .(?{"#array-add-last#:wq 
+
+- .(?|"	#map-set#:nw)
+'
+3 3(^Ä"#unknown-value#Btuple(
+&
+3 3(^Å"
+#is-exact#:Ä	Bbool
+
+3 3(^Ç"
+#assume#:Å:
+8
+3 3(^É"#set-field# __collection_size:ÄBint(
+&
+3 3(^Ñ"#array-add-last#:Ä~(
+&
+3 3(^Ö"#array-add-last#:Ä(
+&
+2 3(_Ü"#unknown-value#Blist(
+&
+2 3(_á"
+#is-exact#:ÜBbool
+
+2 3(_à"
+#assume#:á:
+8
+2 3(_â"#set-field# __collection_size:ÜBint)
+'
+2 3(_ä"#array-add-last#:ÜÄ"
+ 
+2 3(_ã"	#map-set#:}Ü)
+'
+8 8(Kè"#unknown-value#Btuple(
+&
+8 8(Kê"
+#is-exact#:è	Bbool
+
+8 8(Kë"
+#assume#:ê:
+8
+8 8(Kí"#set-field# __collection_size:èBint)
+'
+8 8(Kì"#array-add-last#:èç)
+'
+8 8(Kî"#array-add-last#:èé(
+&
+7 8(Lï"#unknown-value#Blist(
+&
+7 8(Lñ"
+#is-exact#:ïBbool
+
+7 8(Ló"
+#assume#:ñ:
+8
+7 8(Lò"#set-field# __collection_size:ïBint)
+'
+7 8(Lô"#array-add-last#:ïè#
+!
+7 8(Lö"	#map-set#:åï)
+'
+< <(Uû"#unknown-value#Btuple(
+&
+< <(Uü"
+#is-exact#:û	Bbool
+
+< <(U†"
+#assume#:ü:
+8
+< <(U°"#set-field# __collection_size:ûBint)
+'
+< <(U¢"#array-add-last#:ûú)
+'
+< <(U£"#array-add-last#:ûù(
+&
+; <(V§"#unknown-value#Blist(
+&
+; <(V•"
+#is-exact#:§Bbool
+
+; <(V¶"
+#assume#:•:
+8
+; <(Vß"#set-field# __collection_size:§Bint)
+'
+; <(V®"#array-add-last#:§û#
+!
+; <(V©"	#map-set#:õ§)
+'
+@ @(I≠"#unknown-value#Btuple(
+&
+@ @(IÆ"
+#is-exact#:≠	Bbool
+
+@ @(IØ"
+#assume#:Æ:
+8
+@ @(I∞"#set-field# __collection_size:≠Bint)
+'
+@ @(I±"#array-add-last#:≠´)
+'
+@ @(I≤"#array-add-last#:≠¨(
+&
+? @(J≥"#unknown-value#Blist(
+&
+? @(J¥"
+#is-exact#:≥Bbool
+
+? @(Jµ"
+#assume#:¥:
+8
+? @(J∂"#set-field# __collection_size:≥Bint)
+'
+? @(J∑"#array-add-last#:≥≠#
+!
+? @(J∏"	#map-set#:™≥)
+'
+E E(dº"#unknown-value#Btuple(
+&
+E E(dΩ"
+#is-exact#:º	Bbool
+
+E E(dæ"
+#assume#:Ω:
+8
+E E(dø"#set-field# __collection_size:ºBint)
+'
+E E(d¿"#array-add-last#:º∫)
+'
+E E(d¡"#array-add-last#:ºª(
+&
+D E(e¬"#unknown-value#Blist(
+&
+D E(e√"
+#is-exact#:¬Bbool
+
+D E(eƒ"
+#assume#:√:
+8
+D E(e≈"#set-field# __collection_size:¬Bint)
+'
+D E(e∆"#array-add-last#:¬º#
+!
+D E(e«"	#map-set#:π¬)
+'
+H H(3 "#unknown-value#Btuple(
+&
+H H(3À"
+#is-exact#: 	Bbool
+
+H H(3Ã"
+#assume#:À:
+8
+H H(3Õ"#set-field# __collection_size: Bint(
+&
+H H(3Œ"#array-add-last#: 0)
+'
+H H(3œ"#array-add-last#: …)
+'
+I I(D—"#unknown-value#Btuple(
+&
+I I(D“"
+#is-exact#:—	Bbool
+
+I I(D”"
+#assume#:“:
+8
+I I(D‘"#set-field# __collection_size:—Bint(
+&
+I I(D’"#array-add-last#:—8)
+'
+I I(D÷"#array-add-last#:—–)
+'
+J J(3ÿ"#unknown-value#Btuple(
+&
+J J(3Ÿ"
+#is-exact#:ÿ	Bbool
+
+J J(3⁄"
+#assume#:Ÿ:
+8
+J J(3€"#set-field# __collection_size:ÿBint(
+&
+J J(3‹"#array-add-last#:ÿ)
+'
+J J(3›"#array-add-last#:ÿ◊)
+'
+K K(.ﬂ"#unknown-value#Btuple(
+&
+K K(.‡"
+#is-exact#:ﬂ	Bbool
+
+K K(.·"
+#assume#:‡:
+8
+K K(.‚"#set-field# __collection_size:ﬂBint(
+&
+K K(.„"#array-add-last#:ﬂW)
+'
+K K(.‰"#array-add-last#:ﬂﬁ)
+'
+L L(+Ê"#unknown-value#Btuple(
+&
+L L(+Á"
+#is-exact#:Ê	Bbool
+
+L L(+Ë"
+#assume#:Á:
+8
+L L(+È"#set-field# __collection_size:ÊBint(
+&
+L L(+Í"#array-add-last#:Ê!)
+'
+L L(+Î"#array-add-last#:ÊÂ(
+&
+G L(,Ï"#unknown-value#Blist(
+&
+G L(,Ì"
+#is-exact#:ÏBbool
+
+G L(,Ó"
+#assume#:Ì:
+8
+G L(,Ô"#set-field# __collection_size:ÏBint)
+'
+G L(,"#array-add-last#:Ï )
+'
+G L(,Ò"#array-add-last#:Ï—)
+'
+G L(,Ú"#array-add-last#:Ïÿ)
+'
+G L(,Û"#array-add-last#:Ïﬂ)
+'
+G L(,Ù"#array-add-last#:ÏÊ#
+!
+G L(,ı"	#map-set#:»Ï+
+)
+O O(ˆ_FULL"#array-read#:»%
+#
+R ]˜%closure"#new-object#&
+$
+R ]¯"#set-field# intent:˜&
+$
+R ]˘"#set-field# _PLANS:˜&
+$
+R ]˙"#set-field# _FULL:˜ˆ)
+'
+R ]˚"?python-partial-apply?:˜ *./var/www/html/AI-Stock/orchestrator/planner.py

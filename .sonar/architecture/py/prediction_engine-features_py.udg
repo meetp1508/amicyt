@@ -1,0 +1,195 @@
+
+1.0PythonFrontend"1786072364133*py2.BÁ
+
+imports1
+
+extends2
+
+returns3
+
+	has param4
+
+module5
+
+
+class6
+
+function7
+"
+prediction_engine/features.py9
+ 
+prediction_engine.features11
+
+
+__future__12
+:
+4prediction_engine.features.latest_indicator_snapshot14
+
+
+dict16
+!
+pandas.core.frame.DataFrame18
+0
+*prediction_engine.features.market_features20
+5
+/prediction_engine.features.candlestick_patterns22
+
+
+list24
+	
+int26
+1
++prediction_engine.features._candle_features28
+.
+(prediction_engine.features._volume_block30
+0
+*prediction_engine.features.sector_features32
+4
+.prediction_engine.features._sector_from_market34
+0
+*prediction_engine.features._patterns_block36
+/
+)prediction_engine.features._pattern_flags38
+1
++prediction_engine.features.compute_features40
+
+
+bool42
+-
+'prediction_engine.features.vix_features44J
+
+8
+89 j§
+ 
+10
+10115 *
+8 (
+
+13
+13125
+
+15
+15147 210
+
+17
+17166
+
+19
+19186
+
+21
+21207 210
+
+23
+23227 210
+
+25
+25246
+
+27
+27266
+
+29
+29287 210
+
+31
+31307 210
+
+33
+33327 210
+
+35
+35347 210
+
+37
+37367 210
+
+39
+39387 210
+
+41
+41407 210
+
+43
+43426
+
+45
+45447 210rÎ
+
+10131*
+8 (#
+
+15173*
+8ª ª(
+
+15194*
+8ª ª(
+
+21193*
+8v v(
+
+21194*
+8v v(
+
+23253*
+8ò ò(
+
+23194*
+8ò ò(
+
+23274*
+8ò ò(
+
+29193*
+8€ €(
+
+29194*
+8€ €(
+
+31173*
+8ã ã(
+
+31194*
+8ã ã(
+
+33193*
+8ˆ ˆ(
+
+33194*
+8ˆ ˆ(
+
+35193*
+8˜ ˜(
+
+35194*
+8˜ ˜(
+
+37173*
+8™ ™(
+
+37194*
+8™ ™(
+
+39193*
+8¦ ¦(
+
+39194*
+8¦ ¦(
+
+41193*
+8‹ ‹(
+
+41194*
+8‹ ‹(
+
+41194*
+8‹ ‹(
+
+41434*
+8‹ ‹(
+
+45193*
+8h h(
+
+45194*
+8h h(

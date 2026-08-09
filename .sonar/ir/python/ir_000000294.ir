@@ -1,0 +1,1313 @@
+
+$­"Kotak Balanced Advantage"str
+Ğ"119609"str
+'á"Parag Parikh ELSS Tax Saver"str
+#"HDFC Balanced Advantage"str
+(é"Canara Robeco ELSS Tax Saver"str
+´"149134"str
+ç"125307"str
+ğ"Axis Midcap"str
+¢"119827"str
+^"120586"str
+"HDFC Flexi Cap"str
+«"125497"str
+v"120465"str
+ Ñ"Quant ELSS Tax Saver"str
+à"134813"str
+¬"144335"str
+ø"119242"str
+”"Quant Small Cap"str
+Ø"135781"str
+ª"118741"str
+?¦5"elss|tax\s*saver|tax[\s-]*saving|80c|tax\s+planning"str
+›"130503"str
+%˜"mid\s*cap|midcap|emerging"str
+Ï"ELSS"str
+ğ"133035"str
+³"Tata Nifty 50 Index"str
+’"119063"str
+M"Large Cap"str
+!"Parag Parikh Flexi Cap"str
+@Ò6"\b(equity|equities|stock\s+funds?|growth\s+funds?)\b"str
+³"120164"str
+w"Axis Large Cap"str
+¤"Axis Small Cap"str
+'«"Nippon India Index Nifty 50"str
+I´?"aggressive\s*hybrid|equity\s*(?:&|and)\s*debt|hybrid\s+equity"str
+"µ"SBI Balanced Advantage"str
+"122639"str
+)"UTI Flexi Cap"str
+à"147481"str
+Î	"Mid Cap"str
+‰"Nifty 50 Index"str
+n"118269"str
+´"Kotak Small Cap"str
+è"PGIM India Midcap"str
+9"PGIM India Flexi Cap"str
+”"120377"str
+!"Kotak Flexicap"str
+ Ğ"Motilal Oswal Midcap"str
++›!"ICICI Prudential Nifty 50 Index"str
+Ø"HDFC Mid Cap"str
+Ç"Aggressive Hybrid"str
+¬"SBI Small Cap"str
+ğ"118473"str
+(»"Motilal Oswal Nifty 50 Index"str
+×"118989"str
+Ï"127042"str
+ø"Quant Mid Cap"str
+‹"118778"str
+‹"UTI Nifty 50 Index"str
+0"120564"str
+Ğ"120847"str
+ Ÿ"small\s*cap|smallcap"str
+)à"Nippon India Growth (Mid Cap)"str
+!O"Nippon India Large Cap"str
+%_"ICICI Prudential Large Cap"str
+é"HDFC Hybrid Equity"str
++¥!"Nippon India Balanced Advantage"str
+SÖI"^\s*(all|any|anything|all\s+categories|overall|general|diversified)\s*$"str
+*É "ICICI Prudential Equity & Debt"str
+'Ù"Canara Robeco Equity Hybrid"str
+g"SBI Large Cap"str
+,ƒ""flexi\s*cap|flexicap|multi\s*cap"str
+ß"118668"str
+"118955"str
+»"151130"str
+"Quant Flexi Cap"str
+Œ"118968"str
+8"133839"str
+("120662"str
+N"118632"str
+ W"Mirae Asset Large Cap"str
+)á"Mirae Asset Aggressive Hybrid"str
+Ñ"SBI Equity Hybrid"str
+"o"Canara Robeco Large Cap"str
+Š"120716"str
+&Ù"Mirae Asset ELSS Tax Saver"str
+*1!"Aditya Birla Sun Life Flexi Cap"str
+"120843"str
+“"120828"str
+£"125354"str
+ù"DSP ELSS Tax Saver"str
+V"118825"str
+ï"120505"str
+#ñ"Kotak Aggressive Hybrid"str
+£"SBI Nifty Index"str
+f"119598"str
+²"119288"str
+"Œ"Nippon India Small Cap"str
+/•%"ICICI Prudential Balanced Advantage"str
+“"HDFC Nifty 50 Index"str
+IŠ?"nifty\s*50|index\s+fund|\bindex\b|passive|large\s*cap\s+index"str
+"Flexi Cap"str
+è"118285"str
+¤"118736"str
+NoneNoneType
+„"A small CURATED universe of well-known mutual funds per category â€” backs suggest_funds.
+
+The fund feature (v6 Â§4) could look up a fund the user NAMES (get_fund_overview) but had no way to
+ANSWER "which fund should I invest in?" / "top 5 mutual funds for my strategy": there is no tool that
+ENUMERATES funds. The model cannot invent scheme names (the whole of resolve_fund.py exists to stop
+it guessing a fund's identity), so it retreated to describing sectors â€” leaving the user with no
+actionable names at all. (BUGS M14.)
+
+This module is the enumeration primitive suggest_funds needs, and it is deliberately a *curated*
+list rather than a live screen of AMFI's ~17.5k schemes, for two reasons that both come straight
+from this repo's rules:
+
+  * **Bounded fetch (hard-rule #6).** Ranking every flexi-cap fund by return would mean fetching CAGRs
+    for dozens of schemes on one question. A curated ~7-per-category list keeps a suggestion to the
+    same handful of cache-first fetches a single-symbol question makes.
+  * **Real names only, never fabricated.** Every entry here is a real, large, long-established scheme.
+    suggest_funds still runs each through resolve_fund + ingest_fund, so a name that has gone
+    ambiguous or dark is SKIPPED, never guessed â€” the list is a candidate pool, not an assertion.
+
+These are NOT "the best funds" and this file encodes no such claim. The order funds are shown in is
+decided at query time by their PAST 5-year CAGR (a fact), and the payload/prompt both say plainly it
+is a starting shortlist to research, not a recommendation or a ranking of what to buy. Keeping the
+list broad and category-based is what makes it honest: the value is "here are real, established funds
+in the category that fits your gap", not "here is what will go up".
+
+Maintenance: the categories are the broad, stable ones a diversifying retail investor asks about.
+The constituent funds change rarely (these are the large, decade-old schemes in each category); when
+they do, edit the lists here â€” no schema, no migration.
+"str
+è"119062"str
+œ"HDFC Small Cap"str
+
+0int
+ "120166"str
+š"120620"str
+÷"120841"str
+Ø"118272"str
+º"147794"str
+‹"Balanced Advantage"str
+È"120251"str
+6‘,"large\s*cap|blue\s*chip|bluechip|top\s*100"str
+"ñ"Bandhan ELSS Tax Saver"str
+6­,"balanced\s*advantage|dynamic\s+asset|baf\b"str
+Š"Small Cap"str
+¼"HSBC Small Cap"str
+("Edelweiss Balanced Advantage"str
+œ"118615"strAlist		tuple"–ª$
+"
+
+ (×"#unknown-value#$
+"
+
+W (YÓ"#unknown-value#-
++
+ ("annotations"?python-unknown?%
+#
+" "(Any"?python-unknown?3
+1
+12 u(CURATED_FUNDS"#new-object#Bdict(
+&
+3 3(,"#unknown-value#Btuple&
+$
+3 3(,
+"
+#is-exact#:	Bbool
+
+3 3(,"
+#assume#:
+8
+6
+3 3(,"#set-field# __collection_size:Bint&
+$
+3 3(,"#array-add-last#:&
+$
+3 3(,"#array-add-last#:(
+&
+4 4($"#unknown-value#Btuple&
+$
+4 4($"
+#is-exact#:	Bbool
+
+4 4($"
+#assume#:8
+6
+4 4($"#set-field# __collection_size:Bint&
+$
+4 4($"#array-add-last#:&
+$
+4 4($"#array-add-last#:(
+&
+5 5(%"#unknown-value#Btuple&
+$
+5 5(%"
+#is-exact#:	Bbool
+
+5 5(%"
+#assume#:8
+6
+5 5(%"#set-field# __collection_size:Bint&
+$
+5 5(%"#array-add-last#:&
+$
+5 5(%"#array-add-last#:(
+&
+6 6($""#unknown-value#Btuple&
+$
+6 6($#"
+#is-exact#:"	Bbool
+
+6 6($$"
+#assume#:#8
+6
+6 6($%"#set-field# __collection_size:"Bint&
+$
+6 6($&"#array-add-last#:" &
+$
+6 6($'"#array-add-last#:"!(
+&
+7 7(#*"#unknown-value#Btuple&
+$
+7 7(#+"
+#is-exact#:*	Bbool
+
+7 7(#,"
+#assume#:+8
+6
+7 7(#-"#set-field# __collection_size:*Bint&
+$
+7 7(#."#array-add-last#:*(&
+$
+7 7(#/"#array-add-last#:*)(
+&
+8 8(52"#unknown-value#Btuple&
+$
+8 8(53"
+#is-exact#:2	Bbool
+
+8 8(54"
+#assume#:38
+6
+8 8(55"#set-field# __collection_size:2Bint&
+$
+8 8(56"#array-add-last#:20&
+$
+8 8(57"#array-add-last#:21(
+&
+9 9(*:"#unknown-value#Btuple&
+$
+9 9(*;"
+#is-exact#::	Bbool
+
+9 9(*<"
+#assume#:;8
+6
+9 9(*="#set-field# __collection_size::Bint&
+$
+9 9(*>"#array-add-last#::8&
+$
+9 9(*?"#array-add-last#::9'
+%
+2 :(@"#unknown-value#Blist&
+$
+2 :(B"
+#is-exact#:@ABbool
+
+2 :(C"
+#assume#:B8
+6
+2 :(D"#set-field# __collection_size:@Bint&
+$
+2 :(E"#array-add-last#:@&
+$
+2 :(F"#array-add-last#:@&
+$
+2 :(G"#array-add-last#:@&
+$
+2 :(H"#array-add-last#:@"&
+$
+2 :(I"#array-add-last#:@*&
+$
+2 :(J"#array-add-last#:@2&
+$
+2 :(K"#array-add-last#:@: 
+
+2 :(L"	#map-set#:@(
+&
+< <(,P"#unknown-value#Btuple&
+$
+< <(,Q"
+#is-exact#:P	Bbool
+
+< <(,R"
+#assume#:Q8
+6
+< <(,S"#set-field# __collection_size:PBint&
+$
+< <(,T"#array-add-last#:PN&
+$
+< <(,U"#array-add-last#:PO(
+&
+= =(+X"#unknown-value#Btuple&
+$
+= =(+Y"
+#is-exact#:X	Bbool
+
+= =(+Z"
+#assume#:Y8
+6
+= =(+["#set-field# __collection_size:XBint&
+$
+= =(+\"#array-add-last#:XV&
+$
+= =(+]"#array-add-last#:XW(
+&
+> >(0`"#unknown-value#Btuple&
+$
+> >(0a"
+#is-exact#:`	Bbool
+
+> >(0b"
+#assume#:a8
+6
+> >(0c"#set-field# __collection_size:`Bint&
+$
+> >(0d"#array-add-last#:`^&
+$
+> >(0e"#array-add-last#:`_(
+&
+? ?(#h"#unknown-value#Btuple&
+$
+? ?(#i"
+#is-exact#:h	Bbool
+
+? ?(#j"
+#assume#:i8
+6
+? ?(#k"#set-field# __collection_size:hBint&
+$
+? ?(#l"#array-add-last#:hf&
+$
+? ?(#m"#array-add-last#:hg(
+&
+@ @(-p"#unknown-value#Btuple&
+$
+@ @(-q"
+#is-exact#:p	Bbool
+
+@ @(-r"
+#assume#:q8
+6
+@ @(-s"#set-field# __collection_size:pBint&
+$
+@ @(-t"#array-add-last#:pn&
+$
+@ @(-u"#array-add-last#:po(
+&
+A A($x"#unknown-value#Btuple&
+$
+A A($y"
+#is-exact#:x	Bbool
+
+A A($z"
+#assume#:y8
+6
+A A(${"#set-field# __collection_size:xBint&
+$
+A A($|"#array-add-last#:xv&
+$
+A A($}"#array-add-last#:xw'
+%
+; B(~"#unknown-value#Blist&
+$
+; B("
+#is-exact#:~ABbool
+
+; B(€"
+#assume#:9
+7
+; B("#set-field# __collection_size:~Bint'
+%
+; B(‚"#array-add-last#:~P'
+%
+; B(ƒ"#array-add-last#:~X'
+%
+; B(„"#array-add-last#:~`'
+%
+; B(…"#array-add-last#:~h'
+%
+; B(†"#array-add-last#:~p'
+%
+; B(‡"#array-add-last#:~x!
+
+; B(ˆ"	#map-set#:M~)
+'
+D D((Œ"#unknown-value#Btuple(
+&
+D D(("
+#is-exact#:Œ	Bbool
+
+D D(("
+#assume#::
+8
+D D(("#set-field# __collection_size:ŒBint)
+'
+D D(("#array-add-last#:ŒŠ)
+'
+D D((‘"#array-add-last#:Œ‹)
+'
+E E()”"#unknown-value#Btuple(
+&
+E E()•"
+#is-exact#:”	Bbool
+
+E E()–"
+#assume#:•:
+8
+E E()—"#set-field# __collection_size:”Bint)
+'
+E E()˜"#array-add-last#:”’)
+'
+E E()™"#array-add-last#:”“)
+'
+F F(5œ"#unknown-value#Btuple(
+&
+F F(5"
+#is-exact#:œ	Bbool
+
+F F(5"
+#assume#::
+8
+F F(5Ÿ"#set-field# __collection_size:œBint)
+'
+F F(5 "#array-add-last#:œš)
+'
+F F(5¡"#array-add-last#:œ›)
+'
+G G(%¤"#unknown-value#Btuple(
+&
+G G(%¥"
+#is-exact#:¤	Bbool
+
+G G(%¦"
+#assume#:¥:
+8
+G G(%§"#set-field# __collection_size:¤Bint)
+'
+G G(%¨"#array-add-last#:¤¢)
+'
+G G(%©"#array-add-last#:¤£)
+'
+H H(1¬"#unknown-value#Btuple(
+&
+H H(1­"
+#is-exact#:¬	Bbool
+
+H H(1®"
+#assume#:­:
+8
+H H(1¯"#set-field# __collection_size:¬Bint)
+'
+H H(1°"#array-add-last#:¬ª)
+'
+H H(1±"#array-add-last#:¬«)
+'
+I I()´"#unknown-value#Btuple(
+&
+I I()µ"
+#is-exact#:´	Bbool
+
+I I()¶"
+#assume#:µ:
+8
+I I()·"#set-field# __collection_size:´Bint)
+'
+I I()¸"#array-add-last#:´²)
+'
+I I()¹"#array-add-last#:´³)
+'
+J J(2¼"#unknown-value#Btuple(
+&
+J J(2½"
+#is-exact#:¼	Bbool
+
+J J(2¾"
+#assume#:½:
+8
+J J(2¿"#set-field# __collection_size:¼Bint)
+'
+J J(2À"#array-add-last#:¼º)
+'
+J J(2Á"#array-add-last#:¼»(
+&
+C K(Â"#unknown-value#Blist(
+&
+C K(Ã"
+#is-exact#:ÂABbool
+
+C K(Ä"
+#assume#:Ã:
+8
+C K(Å"#set-field# __collection_size:ÂBint)
+'
+C K(Æ"#array-add-last#:ÂŒ)
+'
+C K(Ç"#array-add-last#:Â”)
+'
+C K(È"#array-add-last#:Âœ)
+'
+C K(É"#array-add-last#:Â¤)
+'
+C K(Ê"#array-add-last#:Â¬)
+'
+C K(Ë"#array-add-last#:Â´)
+'
+C K(Ì"#array-add-last#:Â¼#
+!
+C K(Í"	#map-set#:‰Â)
+'
+M M(*Ñ"#unknown-value#Btuple(
+&
+M M(*Ò"
+#is-exact#:Ñ	Bbool
+
+M M(*Ó"
+#assume#:Ò:
+8
+M M(*Ô"#set-field# __collection_size:ÑBint)
+'
+M M(*Õ"#array-add-last#:ÑÏ)
+'
+M M(*Ö"#array-add-last#:ÑĞ)
+'
+N N("Ù"#unknown-value#Btuple(
+&
+N N("Ú"
+#is-exact#:Ù	Bbool
+
+N N("Û"
+#assume#:Ú:
+8
+N N("Ü"#set-field# __collection_size:ÙBint)
+'
+N N("İ"#array-add-last#:Ù×)
+'
+N N("Ş"#array-add-last#:ÙØ)
+'
+O O(3á"#unknown-value#Btuple(
+&
+O O(3â"
+#is-exact#:á	Bbool
+
+O O(3ã"
+#assume#:â:
+8
+O O(3ä"#set-field# __collection_size:áBint)
+'
+O O(3å"#array-add-last#:áß)
+'
+O O(3æ"#array-add-last#:áà)
+'
+P P('é"#unknown-value#Btuple(
+&
+P P('ê"
+#is-exact#:é	Bbool
+
+P P('ë"
+#assume#:ê:
+8
+P P('ì"#set-field# __collection_size:éBint)
+'
+P P('í"#array-add-last#:éç)
+'
+P P('î"#array-add-last#:éè)
+'
+Q Q(!ñ"#unknown-value#Btuple(
+&
+Q Q(!ò"
+#is-exact#:ñ	Bbool
+
+Q Q(!ó"
+#assume#:ò:
+8
+Q Q(!ô"#set-field# __collection_size:ñBint)
+'
+Q Q(!õ"#array-add-last#:ñï)
+'
+Q Q(!ö"#array-add-last#:ñğ)
+'
+R R(#ù"#unknown-value#Btuple(
+&
+R R(#ú"
+#is-exact#:ù	Bbool
+
+R R(#û"
+#assume#:ú:
+8
+R R(#ü"#set-field# __collection_size:ùBint)
+'
+R R(#ı"#array-add-last#:ù÷)
+'
+R R(#ş"#array-add-last#:ùø(
+&
+L S(ÿ"#unknown-value#Blist(
+&
+L S(€"
+#is-exact#:ÿABbool
+
+L S("
+#assume#:€:
+8
+L S(‚"#set-field# __collection_size:ÿBint)
+'
+L S(ƒ"#array-add-last#:ÿÑ)
+'
+L S(„"#array-add-last#:ÿÙ)
+'
+L S(…"#array-add-last#:ÿá)
+'
+L S(†"#array-add-last#:ÿé)
+'
+L S(‡"#array-add-last#:ÿñ)
+'
+L S(ˆ"#array-add-last#:ÿù#
+!
+L S(‰"	#map-set#:Îÿ)
+'
+U U(,"#unknown-value#Btuple(
+&
+U U(,"
+#is-exact#:	Bbool
+
+U U(,"
+#assume#::
+8
+U U(,"#set-field# __collection_size:Bint)
+'
+U U(,‘"#array-add-last#:‹)
+'
+U U(,’"#array-add-last#:Œ)
+'
+V V(%•"#unknown-value#Btuple(
+&
+V V(%–"
+#is-exact#:•	Bbool
+
+V V(%—"
+#assume#:–:
+8
+V V(%˜"#set-field# __collection_size:•Bint)
+'
+V V(%™"#array-add-last#:•“)
+'
+V V(%š"#array-add-last#:•”)
+'
+W W($"#unknown-value#Btuple(
+&
+W W($"
+#is-exact#:	Bbool
+
+W W($Ÿ"
+#assume#::
+8
+W W($ "#set-field# __collection_size:Bint)
+'
+W W($¡"#array-add-last#:›)
+'
+W W($¢"#array-add-last#:œ)
+'
+X X($¥"#unknown-value#Btuple(
+&
+X X($¦"
+#is-exact#:¥	Bbool
+
+X X($§"
+#assume#:¦:
+8
+X X($¨"#set-field# __collection_size:¥Bint)
+'
+X X($©"#array-add-last#:¥£)
+'
+X X($ª"#array-add-last#:¥¤)
+'
+Y Y(#­"#unknown-value#Btuple(
+&
+Y Y(#®"
+#is-exact#:­	Bbool
+
+Y Y(#¯"
+#assume#:®:
+8
+Y Y(#°"#set-field# __collection_size:­Bint)
+'
+Y Y(#±"#array-add-last#:­«)
+'
+Y Y(#²"#array-add-last#:­¬)
+'
+Z Z(%µ"#unknown-value#Btuple(
+&
+Z Z(%¶"
+#is-exact#:µ	Bbool
+
+Z Z(%·"
+#assume#:¶:
+8
+Z Z(%¸"#set-field# __collection_size:µBint)
+'
+Z Z(%¹"#array-add-last#:µ³)
+'
+Z Z(%º"#array-add-last#:µ´)
+'
+[ [($½"#unknown-value#Btuple(
+&
+[ [($¾"
+#is-exact#:½	Bbool
+
+[ [($¿"
+#assume#:¾:
+8
+[ [($À"#set-field# __collection_size:½Bint)
+'
+[ [($Á"#array-add-last#:½»)
+'
+[ [($Â"#array-add-last#:½¼(
+&
+T \(Ã"#unknown-value#Blist(
+&
+T \(Ä"
+#is-exact#:ÃABbool
+
+T \(Å"
+#assume#:Ä:
+8
+T \(Æ"#set-field# __collection_size:ÃBint)
+'
+T \(Ç"#array-add-last#:Ã)
+'
+T \(È"#array-add-last#:Ã•)
+'
+T \(É"#array-add-last#:Ã)
+'
+T \(Ê"#array-add-last#:Ã¥)
+'
+T \(Ë"#array-add-last#:Ã­)
+'
+T \(Ì"#array-add-last#:Ãµ)
+'
+T \(Í"#array-add-last#:Ã½#
+!
+T \(Î"	#map-set#:ŠÃ)
+'
+^ ^(*Ò"#unknown-value#Btuple(
+&
+^ ^(*Ó"
+#is-exact#:Ò	Bbool
+
+^ ^(*Ô"
+#assume#:Ó:
+8
+^ ^(*Õ"#set-field# __collection_size:ÒBint)
+'
+^ ^(*Ö"#array-add-last#:ÒĞ)
+'
+^ ^(*×"#array-add-last#:ÒÑ)
+'
+_ _(0Ú"#unknown-value#Btuple(
+&
+_ _(0Û"
+#is-exact#:Ú	Bbool
+
+_ _(0Ü"
+#assume#:Û:
+8
+_ _(0İ"#set-field# __collection_size:ÚBint)
+'
+_ _(0Ş"#array-add-last#:ÚØ)
+'
+_ _(0ß"#array-add-last#:ÚÙ)
+'
+` `(1â"#unknown-value#Btuple(
+&
+` `(1ã"
+#is-exact#:â	Bbool
+
+` `(1ä"
+#assume#:ã:
+8
+` `(1å"#set-field# __collection_size:âBint)
+'
+` `(1æ"#array-add-last#:âà)
+'
+` `(1ç"#array-add-last#:âá)
+'
+a a(2ê"#unknown-value#Btuple(
+&
+a a(2ë"
+#is-exact#:ê	Bbool
+
+a a(2ì"
+#assume#:ë:
+8
+a a(2í"#set-field# __collection_size:êBint)
+'
+a a(2î"#array-add-last#:êè)
+'
+a a(2ï"#array-add-last#:êé)
+'
+b b(,ò"#unknown-value#Btuple(
+&
+b b(,ó"
+#is-exact#:ò	Bbool
+
+b b(,ô"
+#assume#:ó:
+8
+b b(,õ"#set-field# __collection_size:òBint)
+'
+b b(,ö"#array-add-last#:òğ)
+'
+b b(,÷"#array-add-last#:òñ)
+'
+c c((ú"#unknown-value#Btuple(
+&
+c c((û"
+#is-exact#:ú	Bbool
+
+c c((ü"
+#assume#:û:
+8
+c c((ı"#set-field# __collection_size:úBint)
+'
+c c((ş"#array-add-last#:úø)
+'
+c c((ÿ"#array-add-last#:úù(
+&
+] d(€"#unknown-value#Blist(
+&
+] d("
+#is-exact#:€ABbool
+
+] d(‚"
+#assume#::
+8
+] d(ƒ"#set-field# __collection_size:€Bint)
+'
+] d(„"#array-add-last#:€Ò)
+'
+] d(…"#array-add-last#:€Ú)
+'
+] d(†"#array-add-last#:€â)
+'
+] d(‡"#array-add-last#:€ê)
+'
+] d(ˆ"#array-add-last#:€ò)
+'
+] d(‰"#array-add-last#:€ú#
+!
+] d(Š"	#map-set#:Ï€)
+'
+f f(-"#unknown-value#Btuple(
+&
+f f(-"
+#is-exact#:	Bbool
+
+f f(-"
+#assume#::
+8
+f f(-‘"#set-field# __collection_size:Bint)
+'
+f f(-’"#array-add-last#:Œ)
+'
+f f(-“"#array-add-last#:)
+'
+g g(9–"#unknown-value#Btuple(
+&
+g g(9—"
+#is-exact#:–	Bbool
+
+g g(9˜"
+#assume#:—:
+8
+g g(9™"#set-field# __collection_size:–Bint)
+'
+g g(9š"#array-add-last#:–”)
+'
+g g(9›"#array-add-last#:–•)
+'
+h h(2"#unknown-value#Btuple(
+&
+h h(2Ÿ"
+#is-exact#:	Bbool
+
+h h(2 "
+#assume#:Ÿ:
+8
+h h(2¡"#set-field# __collection_size:Bint)
+'
+h h(2¢"#array-add-last#:œ)
+'
+h h(2£"#array-add-last#:)
+'
+i i(5¦"#unknown-value#Btuple(
+&
+i i(5§"
+#is-exact#:¦	Bbool
+
+i i(5¨"
+#assume#:§:
+8
+i i(5©"#set-field# __collection_size:¦Bint)
+'
+i i(5ª"#array-add-last#:¦¤)
+'
+i i(5«"#array-add-last#:¦¥)
+'
+j j(.®"#unknown-value#Btuple(
+&
+j j(.¯"
+#is-exact#:®	Bbool
+
+j j(.°"
+#assume#:¯:
+8
+j j(.±"#set-field# __collection_size:®Bint)
+'
+j j(.²"#array-add-last#:®¬)
+'
+j j(.³"#array-add-last#:®­)
+'
+k k(,¶"#unknown-value#Btuple(
+&
+k k(,·"
+#is-exact#:¶	Bbool
+
+k k(,¸"
+#assume#:·:
+8
+k k(,¹"#set-field# __collection_size:¶Bint)
+'
+k k(,º"#array-add-last#:¶´)
+'
+k k(,»"#array-add-last#:¶µ(
+&
+e l(¼"#unknown-value#Blist(
+&
+e l(½"
+#is-exact#:¼ABbool
+
+e l(¾"
+#assume#:½:
+8
+e l(¿"#set-field# __collection_size:¼Bint)
+'
+e l(À"#array-add-last#:¼)
+'
+e l(Á"#array-add-last#:¼–)
+'
+e l(Â"#array-add-last#:¼)
+'
+e l(Ã"#array-add-last#:¼¦)
+'
+e l(Ä"#array-add-last#:¼®)
+'
+e l(Å"#array-add-last#:¼¶#
+!
+e l(Æ"	#map-set#:‹¼)
+'
+n n(4Ê"#unknown-value#Btuple(
+&
+n n(4Ë"
+#is-exact#:Ê	Bbool
+
+n n(4Ì"
+#assume#:Ë:
+8
+n n(4Í"#set-field# __collection_size:ÊBint)
+'
+n n(4Î"#array-add-last#:ÊÈ)
+'
+n n(4Ï"#array-add-last#:ÊÉ)
+'
+o o('Ò"#unknown-value#Btuple(
+&
+o o('Ó"
+#is-exact#:Ò	Bbool
+
+o o('Ô"
+#assume#:Ó:
+8
+o o('Õ"#set-field# __collection_size:ÒBint)
+'
+o o('Ö"#array-add-last#:ÒĞ)
+'
+o o('×"#array-add-last#:ÒÑ)
+'
+p p(1Ú"#unknown-value#Btuple(
+&
+p p(1Û"
+#is-exact#:Ú	Bbool
+
+p p(1Ü"
+#assume#:Û:
+8
+p p(1İ"#set-field# __collection_size:ÚBint)
+'
+p p(1Ş"#array-add-last#:ÚØ)
+'
+p p(1ß"#array-add-last#:ÚÙ)
+'
+q q(3â"#unknown-value#Btuple(
+&
+q q(3ã"
+#is-exact#:â	Bbool
+
+q q(3ä"
+#assume#:ã:
+8
+q q(3å"#set-field# __collection_size:âBint)
+'
+q q(3æ"#array-add-last#:âà)
+'
+q q(3ç"#array-add-last#:âá)
+'
+r r((ê"#unknown-value#Btuple(
+&
+r r((ë"
+#is-exact#:ê	Bbool
+
+r r((ì"
+#assume#:ë:
+8
+r r((í"#set-field# __collection_size:êBint)
+'
+r r((î"#array-add-last#:êè)
+'
+r r((ï"#array-add-last#:êé)
+'
+s s(-ò"#unknown-value#Btuple(
+&
+s s(-ó"
+#is-exact#:ò	Bbool
+
+s s(-ô"
+#assume#:ó:
+8
+s s(-õ"#set-field# __collection_size:òBint)
+'
+s s(-ö"#array-add-last#:òğ)
+'
+s s(-÷"#array-add-last#:òñ(
+&
+m t(ø"#unknown-value#Blist(
+&
+m t(ù"
+#is-exact#:øABbool
+
+m t(ú"
+#assume#:ù:
+8
+m t(û"#set-field# __collection_size:øBint)
+'
+m t(ü"#array-add-last#:øÊ)
+'
+m t(ı"#array-add-last#:øÒ)
+'
+m t(ş"#array-add-last#:øÚ)
+'
+m t(ÿ"#array-add-last#:øâ)
+'
+m t(€"#array-add-last#:øê)
+'
+m t("#array-add-last#:øò#
+!
+m t(‚"	#map-set#:Çø)
+'
+z z(6„"#unknown-value#Btuple(
+&
+z z(6…"
+#is-exact#:„	Bbool
+
+z z(6†"
+#assume#:…:
+8
+z z(6‡"#set-field# __collection_size:„Bint)
+'
+z z(6ˆ"#array-add-last#:„ƒ(
+&
+z z(6‰"#array-add-last#:„)
+'
+{ {(X‹"#unknown-value#Btuple(
+&
+{ {(XŒ"
+#is-exact#:‹	Bbool
+
+{ {(X"
+#assume#:Œ:
+8
+{ {(X"#set-field# __collection_size:‹Bint)
+'
+{ {(X"#array-add-last#:‹Š)
+'
+{ {(X"#array-add-last#:‹‰)
+'
+| |(@’"#unknown-value#Btuple(
+&
+| |(@“"
+#is-exact#:’	Bbool
+
+| |(@”"
+#assume#:“:
+8
+| |(@•"#set-field# __collection_size:’Bint)
+'
+| |(@–"#array-add-last#:’‘(
+&
+| |(@—"#array-add-last#:’M)
+'
+} }(-™"#unknown-value#Btuple(
+&
+} }(-š"
+#is-exact#:™	Bbool
+
+} }(-›"
+#assume#:š:
+8
+} }(-œ"#set-field# __collection_size:™Bint)
+'
+} }(-"#array-add-last#:™˜)
+'
+} }(-"#array-add-last#:™Î)
+'
+~ ~(* "#unknown-value#Btuple(
+&
+~ ~(*¡"
+#is-exact#: 	Bbool
+
+~ ~(*¢"
+#assume#:¡:
+8
+~ ~(*£"#set-field# __collection_size: Bint)
+'
+~ ~(*¤"#array-add-last#: Ÿ)
+'
+~ ~(*¥"#array-add-last#: Š)
+'
+ (D§"#unknown-value#Btuple(
+&
+ (D¨"
+#is-exact#:§	Bbool
+
+ (D©"
+#assume#:¨:
+8
+ (Dª"#set-field# __collection_size:§Bint)
+'
+ (D«"#array-add-last#:§¦)
+'
+ (D¬"#array-add-last#:§Ï+
+)
+
+€ €(I®"#unknown-value#Btuple*
+(
+
+€ €(I¯"
+#is-exact#:®	Bbool!
+
+
+€ €(I°"
+#assume#:¯<
+:
+
+€ €(I±"#set-field# __collection_size:®Bint+
+)
+
+€ €(I²"#array-add-last#:®­+
+)
+
+€ €(I³"#array-add-last#:®‹+
+)
+
+ ([µ"#unknown-value#Btuple*
+(
+
+ ([¶"
+#is-exact#:µ	Bbool!
+
+
+ ([·"
+#assume#:¶<
+:
+
+ ([¸"#set-field# __collection_size:µBint+
+)
+
+ ([¹"#array-add-last#:µ´+
+)
+
+ ([º"#array-add-last#:µÇ<
+:
+	y+ ‚(»_CATEGORY_ALIASES"#unknown-value#Blist)
+'
+	y+ ‚(¼"
+#is-exact#:»ABbool 
+
+	y+ ‚(½"
+#assume#:¼;
+9
+	y+ ‚(¾"#set-field# __collection_size:»Bint*
+(
+	y+ ‚(¿"#array-add-last#:»„*
+(
+	y+ ‚(À"#array-add-last#:»‹*
+(
+	y+ ‚(Á"#array-add-last#:»’*
+(
+	y+ ‚(Â"#array-add-last#:»™*
+(
+	y+ ‚(Ã"#array-add-last#:» *
+(
+	y+ ‚(Ä"#array-add-last#:»§*
+(
+	y+ ‚(Å"#array-add-last#:»®*
+(
+	y+ ‚(Æ"#array-add-last#:»µ)
+'
+ˆ ˆ(Ç"#unknown-value#Btuple(
+&
+ˆ ˆ(È"
+#is-exact#:Ç	Bbool
+
+ˆ ˆ(É"
+#assume#:È:
+8
+ˆ ˆ(Ê"#set-field# __collection_size:ÇBint(
+&
+ˆ ˆ(Ë"#array-add-last#:Ç(
+&
+ˆ ˆ(Ì"#array-add-last#:ÇM)
+'
+ˆ ˆ(Í"#array-add-last#:Ç‰)
+'
+ˆ ˆ(Î"#array-add-last#:ÇÎ)
+'
+ˆ ˆ(Ï"#array-add-last#:ÇŠ)
+'
+ˆ ˆ(Ğ"#array-add-last#:ÇÏ5
+3
+ˆ Š(ÑEQUITY_CATEGORIES"#id#:ÇBtuple/
+-
+
+W (dÔ"#get-field# IGNORECASE:ÓD
+B
+
+ (eÕ_EQUITY_SCOPE_RE"
+recompile:ÒÔB
+re.Pattern/
+-
+
+ ((Ø"#get-field# IGNORECASE:×A
+?
+
+ ()Ù_ALL_SCOPE_RE"
+recompile:ÖØB
+re.Pattern'
+%
+“ ˜Ú%closure"#new-object#/
+-
+“ ˜Û"#set-field# CURATED_FUNDS:Ú+
+)
+“ ˜Ü"?python-partial-apply?:Ú'
+%
+˜ ³İ%closure"#new-object#/
+-
+˜ ³Ş"#set-field# CURATED_FUNDS:İ0
+.
+˜ ³ß"#set-field# _ALL_SCOPE_RE:İÙ3
+1
+˜ ³à"#set-field# _EQUITY_SCOPE_RE:İÕ4
+2
+˜ ³á"#set-field# EQUITY_CATEGORIES:İÑ+
+)
+˜ ³â"?python-partial-apply?:İ'
+%
+³ ½ã%closure"#new-object#/
+-
+³ ½ä"#set-field# CURATED_FUNDS:ã+
+)
+³ ½å"?python-partial-apply?:ã'
+%
+½ Îæ%closure"#new-object#/
+-
+½ Îç"#set-field# CURATED_FUNDS:æ4
+2
+½ Îè"#set-field# _CATEGORY_ALIASES:æ»+
+)
+½ Îé"?python-partial-apply?:æ'
+%
+Î ×ê%closure"#new-object#%
+#
+Î ×ë"#set-field# Any:ê+
+)
+Î ×ì"?python-partial-apply?:ê'
+%
+× í%closure"#new-object#%
+#
+× î"#set-field# Any:í+
+)
+× ï"?python-partial-apply?:í *5/var/www/html/AI-Stock/data_pipeline/fund_universe.py

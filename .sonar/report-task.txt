@@ -1,0 +1,7 @@
+organization=meetp1508
+projectKey=meetp1508_Amycit
+serverUrl=https://sonarcloud.io
+serverVersion=8.0.0.100727
+dashboardUrl=https://sonarcloud.io/dashboard?id=meetp1508_Amycit
+ceTaskId=AZ_aNl2XbjCv2e7shcMc
+ceTaskUrl=https://sonarcloud.io/api/ce/task?id=AZ_aNl2XbjCv2e7shcMc

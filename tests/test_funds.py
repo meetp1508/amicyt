@@ -422,6 +422,20 @@ def _card(name, c5=None, c3=None, c1=None, hz=None):
     return card
 
 
+def _stub_cards(monkeypatch, cards, *, cached=True, record=None):
+    """Patch the two DB-touching halves of _collect_cards: the batched cache probe and the per-fund
+    card. `record` (a list) collects the (code, allow_fetch) each seed was priced with."""
+    monkeypatch.setattr(tools, "_cached_fund_ids",
+                        lambda codes: ({c: i for i, c in enumerate(codes, 1)} if cached else {}))
+
+    def _one(code, horizon=None, *, allow_fetch=True, instrument_id=None):
+        if record is not None:
+            record.append((code, allow_fetch))
+        return cards.get(code) if isinstance(cards, dict) else cards(code)
+
+    monkeypatch.setattr(tools, "_fund_card", _one)
+
+
 def test_suggest_funds_ranks_a_category_by_past_5y_cagr(monkeypatch):
     from data_pipeline import fund_universe as fu
     # Controlled curated list keyed by CODE, decoupled from the real AMFI codes.
@@ -432,7 +446,7 @@ def test_suggest_funds_ranks_a_category_by_past_5y_cagr(monkeypatch):
         "2": _card("HDFC Flexi Cap - Direct - Growth",         c5=26.8, c3=22.0),
         "3": _card("Quant Flexi Cap - Direct - Growth",        c5=None, c3=30.0),
     }
-    monkeypatch.setattr(tools, "_fund_card", lambda code, horizon=None: cards.get(code))
+    _stub_cards(monkeypatch, cards)
     out = tools.suggest_funds(category="flexi cap")          # returns mode (default basis)
 
     names = [f["scheme_name"] for f in out["funds"]]
@@ -452,7 +466,7 @@ def test_suggest_funds_ranks_across_all_categories_by_horizon_and_offers_portfol
     monkeypatch.setattr(fu, "CURATED_FUNDS", {
         "Flexi Cap": [("1", "A Flexi")], "Small Cap": [("2", "B Small"), ("3", "C Small")]})
     cards = {"1": _card("A Flexi", hz=15.0), "2": _card("B Small", hz=23.0), "3": _card("C Small", hz=None)}
-    monkeypatch.setattr(tools, "_fund_card", lambda code, horizon=None: cards.get(code))
+    _stub_cards(monkeypatch, cards)
     # Portfolio must NOT be consulted in returns mode.
     monkeypatch.setattr(tools, "get_portfolio_overview",
                         lambda user_id=None: (_ for _ in ()).throw(AssertionError("portfolio read!")))
@@ -478,7 +492,7 @@ def test_suggest_funds_portfolio_mode_derives_a_diversifying_category(monkeypatc
                           "top_holding_pct": 100.0},
         "sector_exposure": [{"sector": "Metals", "weight_pct": 100.0}],
     })
-    monkeypatch.setattr(tools, "_fund_card", lambda code, horizon=None: _card(code, c5=15.0))
+    _stub_cards(monkeypatch, lambda code: _card(code, c5=15.0))
     out = tools.suggest_funds(basis="portfolio", user_id="alice@example.com")
 
     assert out["mode"] == "portfolio"
@@ -569,3 +583,166 @@ def test_suggest_funds_dispatch_ignores_a_model_supplied_user_id(monkeypatch):
 
 def test_calling_the_fund_tool_classifies_the_turn():
     assert intent.extract_intent("tell me more", ["get_fund_overview"])["question_type"] == "fund"
+
+
+# --------------------------------------------------------------------------- Round 4 (BUGS H10–H11, M16, M18)
+def test_a_fund_younger_than_the_horizon_deepens_at_most_once(monkeypatch):
+    """BUGS H11 — the 'deepen once and retry' comment was never enforced.
+
+    A fund launched in 2019 has no 7-year return and never will, but its cached window always starts
+    after the 7-year target — so the retry fired on EVERY call, re-pulling the fund's whole ~20-year
+    NAV history (11-18s measured) to re-learn the same thing. Deepening must happen at most once.
+    """
+    import datetime as dt
+    from data_pipeline import ingest_funds as IF
+
+    tools._DEEPENED_FUNDS.discard("999001")
+    today = dt.date.today()
+    born = today - dt.timedelta(days=int(3 * 365.25))        # a 3-year-old fund
+
+    def _nav_near(sb, instrument_id, date_iso=None, earliest=False):
+        if earliest:
+            return 10.0, born.isoformat()
+        if date_iso is None:
+            return 20.0, today.isoformat()
+        return (None, None) if date_iso < born.isoformat() else (12.0, date_iso)
+
+    fetches = []
+    monkeypatch.setattr(tools, "_nav_near", _nav_near)
+    monkeypatch.setattr(IF, "ingest_fund", lambda code, force=False: fetches.append(code))
+    monkeypatch.setattr(IF, "_is_fresh", lambda instrument_id: False)   # worst case: stale row
+
+    for _ in range(4):
+        out = tools._fund_return(object(), 1, "999001", horizon="7y")
+        assert out["available"] is False          # honest, and the SAME answer every time
+    assert len(fetches) == 1, f"deepened {len(fetches)}x — must be at most once ({fetches})"
+
+
+def test_a_fresh_fund_is_never_deepened_for_a_horizon_it_cannot_reach(monkeypatch):
+    """A row written under the CURRENT cap within the freshness window already holds everything
+    mfapi has — its short window is the fund's whole life, so re-fetching cannot deepen it."""
+    import datetime as dt
+    from data_pipeline import ingest_funds as IF
+
+    tools._DEEPENED_FUNDS.discard("999002")
+    today = dt.date.today()
+    born = today - dt.timedelta(days=int(2 * 365.25))
+    monkeypatch.setattr(tools, "_nav_near",
+                        lambda sb, iid, date_iso=None, earliest=False:
+                        (10.0, born.isoformat()) if earliest
+                        else (20.0, today.isoformat()) if date_iso is None
+                        else (None, None))
+    monkeypatch.setattr(IF, "_is_fresh", lambda instrument_id: True)
+    assert tools._should_deepen(object(), 1, "999002", "2015-01-01", today.isoformat()) is False
+
+
+def test_a_cache_only_card_never_reaches_the_network(monkeypatch):
+    """BUGS H10 — the live-fetch budget only means something if allow_fetch=False fetches NOTHING."""
+    from data_pipeline import ingest_funds as IF
+
+    monkeypatch.setattr(IF, "ingest_fund",
+                        lambda *a, **k: pytest.fail("cache-only card called ingest_fund"))
+    monkeypatch.setattr(tools, "get_instrument_id", lambda symbol: None)
+    assert tools._fund_card("122639", allow_fetch=False) is None
+
+
+def test_the_ranking_bounds_live_fetches_but_never_drops_a_cached_candidate(monkeypatch):
+    """BUGS H10 — the whole pool is priced from cache; only UNCACHED funds spend the fetch budget.
+
+    Truncating the candidate list to `limit` would answer a different question (the first five in
+    file order, not the top five), so what is bounded is the network, not the pool.
+    """
+    from data_pipeline import fund_universe as fu
+
+    codes = [str(i) for i in range(1, 41)]
+    monkeypatch.setattr(fu, "CURATED_FUNDS", {"Flexi Cap": [(c, f"Fund {c}") for c in codes]})
+    cached = {c: int(c) for c in codes[:25]}          # 25 cached, 15 cold
+    monkeypatch.setattr(tools, "_cached_fund_ids", lambda cs: cached)
+    seen = []
+
+    def _one(code, horizon=None, *, allow_fetch=True, instrument_id=None):
+        seen.append((code, allow_fetch))
+        # A cached fund must be handed the id the batch probe already resolved — not left to look
+        # it up again, which is the per-fund round-trip the batch probe exists to remove.
+        assert (instrument_id is None) is (code not in cached)
+        return _card(f"Fund {code}", c5=float(code))
+
+    monkeypatch.setattr(tools, "_fund_card", _one)
+
+    out = tools.suggest_funds(category="flexi cap", limit=5)
+
+    fetched = [c for c, allow in seen if allow]
+    assert len(fetched) == tools.MAX_COLD_FUND_FETCHES        # budget respected
+    assert all(not allow for c, allow in seen if c in cached)  # cached => priced without fetching
+    assert len(seen) == 25 + tools.MAX_COLD_FUND_FETCHES      # every cached candidate was priced
+    # ...and the answer admits it ranked a subset rather than presenting a top-5 as the whole list.
+    assert out["coverage"]["candidates"] == 40
+    assert out["coverage"]["awaiting_cache"] == 15 - tools.MAX_COLD_FUND_FETCHES
+    assert "coverage_note" in out and "not the whole curated list" in out["coverage_note"]
+    # Funds 38-40 were never priced (cold, past the budget), so the top of the list is the best of
+    # what COULD be priced — which is exactly the claim coverage_note makes, and why it exists.
+    assert out["funds"][0]["scheme_name"] == "Fund 37"
+    assert out["coverage"]["priced"] == 37
+
+
+def test_a_full_pool_reports_full_coverage_and_no_caveat(monkeypatch):
+    """The flip side: when everything was priced, don't nag the model with a subset warning."""
+    from data_pipeline import fund_universe as fu
+    monkeypatch.setattr(fu, "CURATED_FUNDS", {"Flexi Cap": [("1", "A"), ("2", "B")]})
+    _stub_cards(monkeypatch, {"1": _card("A", c5=10.0), "2": _card("B", c5=20.0)})
+    out = tools.suggest_funds(category="flexi cap")
+    assert out["coverage"] == {"candidates": 2, "priced": 2, "not_priced": 0, "awaiting_cache": 0}
+    assert "coverage_note" not in out
+
+
+def test_a_fund_is_never_priced_through_the_stock_fetcher(monkeypatch):
+    """BUGS M18 — `MF:133035` went to yfinance as `MF:133035.NS`/`.BO`. A fund's price is its NAV."""
+    monkeypatch.setattr(tools, "ingest_symbol",
+                        lambda *a, **k: pytest.fail("a fund symbol reached the yfinance path"))
+
+    class _EmptySB:
+        def table(self, *_a):
+            return self
+        def select(self, *_a):
+            return self
+        def eq(self, *_a):
+            return self
+        def order(self, *_a, **_k):
+            return self
+        def limit(self, *_a):
+            return self
+        def execute(self):
+            return type("R", (), {"data": []})()
+
+    assert tools._latest_close(_EmptySB(), 1, "MF:133035") == (None, None)
+    assert tools._is_fund_symbol("MF:122639") and not tools._is_fund_symbol("TATASTEEL")
+
+
+# --------------------------------------------------------------------------- BUGS M16: "equity"
+def test_equity_is_a_scope_not_an_unknown_category():
+    """BUGS M16 — "top 5 funds from equity" was refused as an unknown category, and the eight
+    categories offered back included six that ARE equity."""
+    from data_pipeline import fund_universe as fu
+
+    for phrasing in ("equity", "equity funds", "Equity", "stock funds"):
+        primary, pairs, scope = fu.resolve_scope(phrasing)
+        assert primary is None and pairs, f"{phrasing!r} still resolves to nothing"
+        assert "EQUITY" in scope
+        # Pure equity only — a hybrid's return is not comparable on a raw ranking.
+        hybrids = {c for cat in ("Balanced Advantage", "Aggressive Hybrid")
+                   for c, _ in fu.CURATED_FUNDS[cat]}
+        assert not ({c for c, _ in pairs} & hybrids)
+    assert len(fu.EQUITY_CATEGORIES) == 6
+
+
+def test_a_named_category_still_beats_a_breadth_word():
+    from data_pipeline import fund_universe as fu
+    primary, pairs, scope = fu.resolve_scope("small cap equity funds")
+    assert primary == "Small Cap" and pairs == fu.CURATED_FUNDS["Small Cap"]
+
+
+def test_genuinely_unknown_categories_are_still_refused():
+    from data_pipeline import fund_universe as fu
+    assert fu.resolve_scope("crypto fund") == (None, None, None)
+    out = tools.suggest_funds(category="crypto fund")
+    assert "error" in out and "known_categories" in out and "funds" not in out

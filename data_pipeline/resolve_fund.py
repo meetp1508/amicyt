@@ -435,6 +435,52 @@ def resolve_fund(query: str) -> dict[str, Any] | None:
             "plan": plan, "option": option, "alternatives": alternatives, "plan_note": note}
 
 
+def suggest_schemes(query: str, limit: int = 5) -> list[dict[str, Any]]:
+    """[{symbol, scheme_name, plan, option, other_plans}] for a picker — one row per FUND.
+
+    The typeahead half of this module (backs GET /symbols/search). It exists because the fund box
+    is where free text hurts most: `db.portfolio.canonical_symbol` REFUSES an ambiguous fund name
+    rather than storing the wrong scheme, so "hdfc mutual fund" is a dead end no amount of retyping
+    fixes — while a picker hands back the exact AMFI code, which never asks.
+
+    One row per underlying fund, not per scheme: a raw `search_funds` for "parag parikh" is four
+    near-identical lines (Direct/Regular × Growth/IDCW) that push every OTHER fund off the list.
+    The row shown is the plan `resolve_fund` would pick — the plan the user typed if they typed
+    one, else the Direct-Growth default — and `other_plans` counts what is behind it, because
+    Direct-vs-Regular is real money and a picker that hides the choice is the silent
+    misinformation this module opens by warning about.
+    """
+    if not (query or "").strip():
+        return []
+    tokens = _significant_tokens(query)
+    if not tokens:
+        return []
+    # Deep enough that grouping has material to work with: at ~4 plans per fund, `limit` funds
+    # need several times `limit` raw schemes before the tail of the list is anything but plans.
+    groups = _group_by_fund(search_funds(query, limit=max(60, limit * 12)))
+    if not groups:
+        return []
+
+    wanted = _plan_words_in(query)
+
+    def fund_score(hits: list[dict]) -> int:
+        return max((_exact_hits(h.get("schemeName", ""), tokens) for h in hits), default=0)
+
+    out: list[dict[str, Any]] = []
+    for _base, hits in sorted(groups.items(), key=lambda kv: (-fund_score(kv[1]), len(kv[0]))):
+        if fund_score(hits) == 0:
+            continue        # substring noise from search_funds' loose recall step — see BUGS H5
+        best = max(hits, key=lambda h: (_plan_affinity(h.get("schemeName", ""), wanted),
+                                        _canonical_score(h.get("schemeName", ""))))
+        plan, option = _plan_of(best.get("schemeName", ""))
+        out.append({"symbol": symbol_for_code(best.get("schemeCode")),
+                    "scheme_name": best.get("schemeName"),
+                    "plan": plan, "option": option, "other_plans": len(hits) - 1})
+        if len(out) >= limit:
+            break
+    return out
+
+
 def fetch_scheme(amfi_code: str) -> dict[str, Any] | None:
     """Full scheme record from mfapi.in: {meta, data:[{date,nav}...]}. None on failure.
 

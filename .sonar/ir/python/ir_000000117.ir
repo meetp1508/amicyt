@@ -1,0 +1,22 @@
+
+”Š"Run one user turn and return {"answer", "tools_called", "audit", "plan", "trace"}.
+
+    Blocking wrapper over ask_events() â€” identical behaviour, progress events discarded.
+    Streaming callers (backend/main.py's /ask/stream) iterate ask_events() directly.
+    "str
+user_input
+ª ª(history
+ª  ª(Auser_memory
+« «(-user_id
+«/ «(I"8
+6
+
+± ²(-" 
+orchestrator.model
+ask_events:1
+/
+
+± ²(."
+orchestrator.model_drain:
+
+± ²(.*,/var/www/html/AI-Stock/orchestrator/model.py

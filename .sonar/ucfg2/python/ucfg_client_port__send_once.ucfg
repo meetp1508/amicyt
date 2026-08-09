@@ -1,0 +1,32 @@
+
+Adb.client._retrying_transport_class._RetryingTransport._send_once
+db/client.py? ?("2*Ô
+2@ @(`R
+P
+A A(&
+%1"__id*8
+
+__unknown_file (*
+
+httpx"
+HTTPTransportÜ
+Ù
+A A(D
+%2""httpx.HTTPTransport.handle_request*"
+
+__unknown_file (
+
+%1*V
+
+__unknown_file (:8
+6db.client._retrying_transport_class._RetryingTransport*'
+
+__unknown_file (
+	
+request"
+A A(D
+
+%2:
+? ?($	
+requestB:8
+6db.client._retrying_transport_class._RetryingTransport

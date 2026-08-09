@@ -1,0 +1,104 @@
+name: amicyt-prod
+
+x-web-common: &web-common
+  env_file:
+    - .env
+
+  restart: unless-stopped
+  init: true
+
+  expose:
+    - "8000"
+
+  networks:
+    - edge
+
+  security_opt:
+    - no-new-privileges:true
+
+  # Allows active streaming requests to finish when the container
+  # is eventually stopped.
+  stop_grace_period: 2m
+
+services:
+  # --------------------------------------------------------------- blue
+  app_blue:
+    <<: *web-common
+
+    profiles:
+      - blue
+
+    image: "${BLUE_IMAGE:-amicyt:bootstrap}"
+
+    environment:
+      PORT: "8000"
+      ENV: "${APP_ENV:-production}"
+
+      # Nginx has a fixed IP on the Docker network.
+      # This is safer than trusting forwarded headers from "*".
+      FORWARDED_ALLOW_IPS: "172.30.0.10"
+
+      DEPLOYMENT_COLOR: blue
+
+    volumes:
+      - app-cache-blue:/home/appuser/.cache
+
+  # --------------------------------------------------------------- green
+  app_green:
+    <<: *web-common
+
+    profiles:
+      - green
+
+    image: "${GREEN_IMAGE:-amicyt:bootstrap}"
+
+    environment:
+      PORT: "8000"
+      ENV: "${APP_ENV:-production}"
+      FORWARDED_ALLOW_IPS: "172.30.0.10"
+      DEPLOYMENT_COLOR: green
+
+    volumes:
+      - app-cache-green:/home/appuser/.cache
+
+  # --------------------------------------------------------------- proxy
+  proxy:
+    # Pin this to a tested version or image digest in production.
+    image: nginx:stable-alpine
+
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 2m
+
+    ports:
+      - "80:80"
+
+      # Add this after configuring TLS:
+      # - "443:443"
+
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+
+      # Mount the directory rather than only the file. This allows
+      # active-upstream.conf to be replaced atomically.
+      - ./nginx/runtime:/etc/nginx/runtime:ro
+
+      # Add certificates when Nginx terminates HTTPS:
+      # - ./nginx/certs:/etc/nginx/certs:ro
+
+    networks:
+      edge:
+        ipv4_address: 172.30.0.10
+
+networks:
+  edge:
+    driver: bridge
+
+    # Change this subnet if it conflicts with an existing network.
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  app-cache-blue:
+  app-cache-green:

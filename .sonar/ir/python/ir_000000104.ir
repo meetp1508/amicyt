@@ -1,0 +1,295 @@
+
+
+p0int
+tbk"\b(?:can|should|could)\s+i\s+(?:really\s+)?(?:trust|rely\s+on|believe)\s+(?:{_ITSELF}|your\s+\w+|these)\b"str
+=^4"\bhow\s+(?:do(?:es)?|did)\s+(?:{_ITSELF})\s+work\b"str
+""get_fund_overview"str
+lfc"(?:\b(?:percent(?:age)?|probabilit(?:y|ies)|exact\s+number|specific\s+number|price\s+target)\b|%)"str
+ 	"compare"str
+`,W"\b(long[\s-]?term|retire(?:ment)?|5\s?years?|10\s?years?|decades?|sip|buy and hold)\b"str
+
+"valuation"str
+&"fund_suggest"str
+’Hˆ"\b(suggest\w*|recommend\w*|top\s+\d+|best|good\s+(?:fund|option|pick|choice)|which\s+\w*\s*(?:fund|scheme|one|ones)|what\s+\w*\s*(?:fund|scheme)|ideas?|options?|pick\w*|invest\s+in|put\s+my\s+(?:money|sip)|should\s+i\s+(?:invest|buy|put)|where\s+(?:should|to|do|can)\s+i\s+(?:invest|put)|(?:most|highest|best|top|high|greatest|maximum|max)\s+(?:\w+\s+){0,2}?(?:returns?|profits?|cagr|gains?|performing|performer|performance)|(?:best|top)[\s-]*(?:performing|returning|performer)|(?:top|best)\s+(?:\w+\s+){0,3}?funds?)\b"str
+"portfolio"str
+NoneNoneType
+\0S"\b(this week|today|tomorrow|intraday|short[\s-]?term|swing|next few days|quick)\b"str
+“8‰"(\d[\d,]*)\s*(?:shares?|units?|qty)?\b[^.\n]{0,25}?(?:at|@|average(?:\s+(?:buy\s+)?price)?(?:\s+of)?|avg)\s*â‚¹?\s*(\d[\d,]*(?:\.\d+)?)"str
+•(‹"\b(worried|worry|nervous|anxious|scared|afraid|panic|stress|losing money|crash(?:ing)?|should i (?:sell|exit|get out)|down a lot|stuck)\b"str
+B49"\b(6\s?months?|few months|medium[\s-]?term|this year)\b"str
+"get_sector_overview"str
+%"suggest_funds"str
+	"get_fundamentals"str
+"get_value_score"str
+£P™"\b(my (?:portfolio|holdings|investments|positions|stocks)|portfolio (?:overview|health|risk|allocation|breakdown)|how (?:well )?diversified|diversification|am i (?:too |over)?(?:concentrated|diversified|exposed|overexposed)|overall (?:p&l|pnl|profit|loss|returns?|performance))\b"str
+"get_prediction"str
+"get_quote"str
+"discovery"str
+ˆX"(?:(?:{_SELF_WORDS})\W[^.\n]{{0,40}}?(?:{_RELIABILITY_WORDS}))|(?:(?:{_RELIABILITY_WORDS})[^.\n]{{0,40}}?\W(?:{_SELF_WORDS}))"str
+÷Ví"accura(?:te|cy)|reliab(?:le|ility)|trust(?:worthy)?|track\s+record|hit\s+rate|win\s+rate|back\s?test(?:ed|ing)?|validat(?:ed|ion|e)|limitations?|methodolog(?:y|ical)|how\s+(?:do(?:es)?|did)\s+\w+\s+work|trained|how\s+were\s+you\s+built"str
+"compare_symbols"str
+"methodology"str
+E<<"\b(compare|vs\.?|versus|better|which (?:is|one)|between)\b"str
+’hˆ"\bwhy\b(?:[^.\n]{{0,60}}?(?:{_SELF_WORDS})\W[^.\n]{{0,40}}?{_PCT_WORDS}|[^.\n]{{0,60}}?{_PCT_WORDS}[^.\n]{{0,40}}?\W(?:{_SELF_WORDS}))"str
+"scan_market"str
+½z³"\b(bull (?:vs\.?|versus|and|/) *bear|bear (?:vs\.?|versus|and|/) *bull|both sides|debate|case for and against|for and against|pros and cons|bull case|bear case|steel[\s-]?man)\b"str
+~Tu"you|your|yourself|this\s+(?:model|system|assistant|tool|app|thing)|the\s+(?:model|system|assistant|tool|app)|amicyt"str
+!"get_portfolio_overview"str
+#"fund"str
+²D¨"\b(mutual\s+funds?|\bfunds?\b|\bsip\b|\belss\b|\bscheme\b|index\s+fund|flexi\s*cap|large\s*cap|mid\s*cap|small\s*cap|debt\s+fund|liquid\s+fund|balanced\s+advantage)\b"str
+"get_methodology"str
+L\C"you|this|it|that|the\s+(?:model|system|assistant|tool|app)|amicyt"str
+å@Û"\b(mutual\s+fund|\bnav\b|\bsip\b|\belss\b|\bamc\b|index\s+fund|debt\s+fund|liquid\s+fund|flexi\s*cap\s+fund|large\s*cap\s+fund|mid\s*cap\s+fund|small\s*cap\s+fund|\w+\s+fund\b(?!\s*(?:manager|house|raising))|scheme)\b"str
+ –"Heuristic intent extraction â€” the Phase-0 "Goal-aware" pattern (Loop 1), ZERO LLM calls.
+
+Populates the long-empty `interaction_log.extracted_intent` column so every interaction is
+classified for the weekly, human-reviewed Loop-1 review (see CLAUDE.md â†’ "Two improvement
+loops"). Pure code, no API cost: `question_type` leans on the tools the model ACTUALLY called
+(a strong, post-hoc signal) refined by keywords; tone/horizon/cost-basis come from the text.
+Best-effort â€” never raises, so logging can't break a user's answer.
+"str
+"price"str
+"news"str
+"search_news"str
+	"outlook"str
+"get_price_history"str	mtuple"í #
+!
+
+¶. ¶(0{"#unknown-value##
+!
+
+œ œ(i"#unknown-value##
+!
+
+ˆ* ˆ(,c"#unknown-value##
+!
+
+…< …(>_"#unknown-value#!
+
+x x(Y"#unknown-value#!
+
+bA b(CQ"#unknown-value#!
+
+R R(I"#unknown-value#!
+
+F F(E"#unknown-value#!
+
+:@ :(BA"#unknown-value#!
+
+1X 1(Z="#unknown-value#!
+
+/ /(9"#unknown-value#!
+
+)T )(V5"#unknown-value#!
+
+( ((1"#unknown-value#!
+
+% %(-"#unknown-value#!
+
+!; !(=)"#unknown-value#-
++
+
+ 
+("annotations"?python-unknown?0
+.
+ (
+_TOOL_TYPE"#new-object#Bdict 
+
+ ("	#map-set#: 
+
+ (&"	#map-set#: 
+
+ (#"	#map-set#:	
+ 
+
+ (""	#map-set#:
+ 
+
+ ("	#map-set#: 
+
+ ("	#map-set#: 
+
+ ( "	#map-set#: 
+
+ ("	#map-set#: 
+
+ ()"	#map-set#: 
+
+ ($"	#map-set#: 
+
+ ( !"	#map-set#:  
+
+ ($"	#map-set#:"# 
+
+ (#'"	#map-set#:%&+
+)
+!; !(H*"#get-field# IGNORECASE:):
+8
+ !(I+_ANXIOUS_RE"
+recompile:(*B
+re.Pattern+
+)
+% %(."#get-field# IGNORECASE:-7
+5
+# %(/_LONG_RE"
+recompile:,.B
+re.Pattern+
+)
+( ((2"#get-field# IGNORECASE:18
+6
+& ((3	_SHORT_RE"
+recompile:02B
+re.Pattern+
+)
+)T )(a6"#get-field# IGNORECASE:59
+7
+) )(b7
+_MEDIUM_RE"
+recompile:46B
+re.Pattern+
+)
+/ /(:"#get-field# IGNORECASE:9=
+;
+, /(;_COST_BASIS_RE"
+recompile:8:B
+re.Pattern+
+)
+1X 1(e>"#get-field# IGNORECASE:=:
+8
+1 1(f?_COMPARE_RE"
+recompile:<>B
+re.Pattern+
+)
+:@ :(MB"#get-field# IGNORECASE:A7
+5
+7 :(NC_FUND_RE"
+recompile:@BB
+re.Pattern+
+)
+F F(F"#get-field# IGNORECASE:E?
+=
+C F(G_FUND_CONTEXT_RE"
+recompile:DFB
+re.Pattern+
+)
+R R(J"#get-field# IGNORECASE:ID
+B
+G R(K_FUND_SUGGEST_VERB_RE"
+recompile:HJB
+re.Pattern$
+"
+U ]L%closure"#new-object#.
+,
+U ]M"#set-field# _FUND_CONTEXT_RE:LG3
+1
+U ]N"#!#set-field# _FUND_SUGGEST_VERB_RE:LK'
+%
+U ]O"?python-partial-apply?:L+
+)
+bA b(NR"#get-field# IGNORECASE:Q<
+:
+] b(OS_PORTFOLIO_RE"
+recompile:PRB
+re.Pattern)
+'
+o p(DU_SELF_WORDS"#id#:TBstr0
+.
+q t(NW_RELIABILITY_WORDS"#id#:VBstr+
+)
+x x(Z"#get-field# IGNORECASE:Y>
+<
+u y([_METHODOLOGY_RE"
+recompile:XZB
+re.Pattern'
+%
+ƒ ƒ(N]_ITSELF"#id#:\Bstr-
++
+
+…< …(I`"#get-field# IGNORECASE:_A
+?
+
+„ …(Ja_HOW_IT_WORKS_RE"
+recompile:^`B
+re.Pattern-
++
+
+ˆ* ˆ(7d"#get-field# IGNORECASE:c:
+8
+
+† ˆ(8e	_TRUST_RE"
+recompile:bdB
+re.Pattern*
+(
+– —('g
+_PCT_WORDS"#id#:fBstr-
++
+
+œ œ(j"#get-field# IGNORECASE:iC
+A
+
+˜ œ(k_WHY_NO_PERCENT_RE"
+recompile:hjB
+re.Pattern(
+&
+ž ž(l"#unknown-value#Btuple&
+$
+ž ž(n"
+#is-exact#:lmBbool
+
+ž ž(o"
+#assume#:n8
+6
+ž ž(q"#set-field# __collection_size:lpBint&
+$
+ž ž(r"#array-add-last#:l[&
+$
+ž ž(s"#array-add-last#:la&
+$
+ž ž(t"#array-add-last#:le&
+$
+ž ž(u"#array-add-last#:lk7
+5
+ž ž(Zv_METHODOLOGY_PATTERNS"#id#:lBtuple&
+$
+¡ ³w%closure"#new-object#5
+3
+¡ ³x"#!#set-field# _METHODOLOGY_PATTERNS:wv)
+'
+¡ ³y"?python-partial-apply?:w-
++
+
+¶. ¶(;|"#get-field# IGNORECASE:{;
+9
+
+³ ¶(<}
+_DEBATE_RE"
+recompile:z|B
+re.Pattern&
+$
+¹ í~%closure"#new-object#*
+(
+¹ í"#set-field# _DEBATE_RE:~}.
+,
+¹ í€"#set-field# _PORTFOLIO_RE:~S+
+)
+¹ í"#set-field# _TOOL_TYPE:~)
+'
+¹ í‚"#set-field# _FUND_RE:~C,
+*
+¹ íƒ"#set-field# _COMPARE_RE:~?*
+(
+¹ í„"?python-partial-apply?:~'
+%
+ò “…%closure"#new-object#+
+)
+ò “†"#set-field# _SHORT_RE:…3*
+(
+ò “‡"#set-field# _LONG_RE:…/,
+*
+ò “ˆ"#set-field# _MEDIUM_RE:…70
+.
+ò “‰"#set-field# _COST_BASIS_RE:…;-
++
+ò “Š"#set-field# _ANXIOUS_RE:…++
+)
+ò “‹"?python-partial-apply?:… *-/var/www/html/AI-Stock/orchestrator/intent.py

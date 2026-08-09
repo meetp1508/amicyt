@@ -81,6 +81,12 @@ class FeedbackRequest(BaseModel):
     interaction_id: int
     feedback: Literal["up", "down"]            # not free text — this column feeds the Loop-1 review
     token: str | None = None                   # the feedback_token we issued with the answer
+    # Optional, and a CLOSED set for the same reason `feedback` is: Loop 1 is a weekly human review
+    # of batched fixes, and free text doesn't batch. A bare 👎 says an answer was wrong but not in
+    # which of the ways this system can be wrong — and "wrong company" in particular is the exact
+    # failure the whole resolve.py guard stack exists to catch, so it is worth being able to count.
+    reason: Literal["wrong-company", "wrong-numbers", "too-vague",
+                    "didnt-answer", "other"] | None = None
 
 
 class RenameRequest(BaseModel):
@@ -92,6 +98,10 @@ class HoldingRequest(BaseModel):
     quantity: float | None = None
     avg_buy_price: float | None = None
     thesis: str | None = None
+    # This holding's OWN risk/horizon (M22) — "" clears it back to the account default, None leaves
+    # whatever is stored. Validated against db.portfolio's vocabulary, so a bad value is a 400.
+    risk_tolerance: str | None = None
+    horizon: str | None = None
 
 
 class ContextRequest(BaseModel):
@@ -250,7 +260,12 @@ def feedback_endpoint(req: FeedbackRequest) -> dict[str, str]:
     """
     if not auth.verify_feedback_token(req.interaction_id, req.token):
         raise HTTPException(status_code=403, detail="Invalid feedback token")
-    save_feedback(req.interaction_id, req.feedback)
+    # `interaction_log.feedback` is a text column that the schema already reserves for
+    # "thumbs up/down + optional 'what did I get wrong?'". Storing the reason as a SUFFIX keeps
+    # every existing reader working — `startswith("up")` / `startswith("down")` still classifies
+    # the row — so no migration, and no ambiguity about which half is the verdict.
+    save_feedback(req.interaction_id,
+                  f"{req.feedback}:{req.reason}" if req.reason else req.feedback)
     return {"status": "ok"}
 
 
@@ -338,7 +353,8 @@ def add_holding(req: HoldingRequest, request: Request) -> dict[str, str]:
     user = _require_user(request)
     try:
         portfolio.upsert_holding(user["email"], req.symbol, req.quantity,
-                                 req.avg_buy_price, req.thesis)
+                                 req.avg_buy_price, req.thesis,
+                                 req.risk_tolerance, req.horizon)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"status": "ok"}
@@ -354,10 +370,78 @@ def delete_holding(symbol: str, request: Request) -> dict[str, str]:
 
 @app.put("/context")
 def set_context(req: ContextRequest, request: Request) -> dict[str, str]:
-    """Save this user's risk / horizon / goal / notes preferences."""
+    """Save this user's DEFAULT risk / horizon / goal / notes preferences.
+
+    Defaults only since M22 — a holding's own risk/horizon (POST /portfolio) overrides these.
+    """
     user = _require_user(request)
-    portfolio.set_context(user["email"], **req.model_dump(exclude_none=True))
+    try:
+        portfolio.set_context(user["email"], **req.model_dump(exclude_none=True))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     return {"status": "ok"}
+
+
+# --------------------------------------------------------------------------- symbol picker
+_SUGGEST_SECONDARY_CAP = 3   # slots reserved for the OTHER kind, so funds aren't buried by stocks
+
+
+def _fund_detail(hit: dict) -> str:
+    """'Direct · Growth · 3 other plans' — the plan spelled out, never left implied.
+
+    Direct-vs-Regular is a real, recurring difference in return, so a picker that quietly hands
+    back one plan's code while the user holds the other is the exact silent misinformation
+    resolve_fund exists to prevent. The row says which plan it is and that others exist.
+    """
+    bits = [b for b in (hit.get("plan"), hit.get("option")) if b]
+    others = hit.get("other_plans") or 0
+    if others:
+        bits.append(f"{others} other plan{'s' if others > 1 else ''}")
+    return " · ".join(bits)
+
+
+@app.get("/symbols/search")
+def symbol_search(q: str = "", kinds: str = "all", limit: int = 8) -> dict:
+    """Typeahead for the Portfolio / alert-rule symbol boxes: real listings only, never a guess.
+
+    Public and unauthenticated, like /ticker and /scan — it is a reference lookup over public
+    listing data, and the Portfolio dialog that uses it is signed-in only anyway. What protects
+    the upstream is not auth but `resolve._budget_ok()`: a typeahead is the one caller that can
+    fire a request per keystroke, and over-calling Screener rate-limits the host that the
+    unrelated price-repair fetch shares. Over budget, suggestions fall back to cached symbols.
+
+    `kinds='stock'` excludes mutual funds — an alert rule is evaluated against `market_scan`,
+    which holds no funds, so offering one there would create a rule that can never fire.
+    Each source is independent: an AMFI outage costs the fund half, not the whole list.
+    """
+    limit = max(1, min(limit, 15))
+    stocks: list[dict] = []
+    funds: list[dict] = []
+    if len((q or "").strip()) >= 2:
+        try:
+            from data_pipeline.resolve import suggest_symbols
+            stocks = [{"symbol": h["symbol"], "name": h["name"], "type": "stock", "detail": ""}
+                      for h in suggest_symbols(q, limit=limit)]
+        except Exception:
+            stocks = []
+        if kinds != "stock":
+            try:
+                from data_pipeline.resolve_fund import suggest_schemes
+                funds = [{"symbol": h["symbol"], "name": h["scheme_name"], "type": "fund",
+                          "detail": _fund_detail(h)} for h in suggest_schemes(q, limit=limit)]
+            except Exception:
+                funds = []
+
+    # Whichever kind the query LOOKS like leads; the other keeps a few reserved slots so a
+    # crowded ticker prefix ("hdfc") can't push every fund off the list.
+    try:
+        from data_pipeline.resolve_fund import is_fund_query
+        fund_first = is_fund_query(q)
+    except Exception:
+        fund_first = False
+    primary, secondary = (funds, stocks) if fund_first else (stocks, funds)
+    tail = secondary[:min(_SUGGEST_SECONDARY_CAP, max(0, limit - 1))]
+    return {"query": q, "results": primary[:limit - len(tail)] + tail}
 
 
 # --------------------------------------------------- discovery scanner + alerts (Phase 2)

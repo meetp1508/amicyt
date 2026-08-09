@@ -1,0 +1,16 @@
+
+`W"Blocking wrapper around _generate_stream for callers that don't stream (multi_agent)."strclient
+Æ Æ(contents
+Æ Æ(config
+Æ  Æ(&trace
+Æ( Æ(A"…>
+<
+
+È È(C"&
+orchestrator.model_generate_stream:1
+/
+
+È È(D"
+orchestrator.model_drain:
+
+È È(D*,/var/www/html/AI-Stock/orchestrator/model.py

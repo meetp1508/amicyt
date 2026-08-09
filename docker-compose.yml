@@ -1,0 +1,117 @@
+# Amicyt — Indian Stock Market AI.
+#
+#   docker compose up --build                      # the app on http://localhost:8000
+#   docker compose --profile streamlit up           # + the zero-JS fallback on :8501
+#   docker compose run --rm pipeline                # one nightly refresh, now
+#   docker compose run --rm tests                   # the regression suite
+#   docker compose --profile scheduler up -d        # naive in-container daily cron (see below)
+#
+# Everything reads `.env` (gitignored; copy `.env.example` and fill it in). AUTH_SECRET is not
+# optional — backend/auth.py refuses to boot without it, by design: it signs the session cookie
+# that every conversation / portfolio / alert query is scoped by.
+#
+#   python -c "import secrets;print(secrets.token_urlsafe(48))"   >>  AUTH_SECRET in .env
+#
+# There is NO database service here. State lives in hosted Supabase (SUPABASE_URL), and
+# `db/schema.sql` is applied there once through the Supabase SQL editor — not by this file. Every
+# service below is stateless.
+
+name: amicyt
+
+# All four services are the same image with a different command, so the build is defined once and
+# reused. Only `app` builds; the rest wait on it via `depends_on`/`image`.
+x-app: &app-base
+  image: amicyt:latest
+  env_file:
+    - .env
+  restart: "no"
+  volumes:
+    # Throwaway caches that the non-root user writes: yfinance's peewee/sqlite timezone table and
+    # matplotlib's font list. Persisting them just saves a few seconds on each cold start — delete
+    # the volume freely, nothing of value is in it.
+    - app-cache:/home/appuser/.cache
+
+services:
+  # ------------------------------------------------------------------ the app (default)
+  # FastAPI serves BOTH the Tailwind UI at / and the API (/ask, /ask/stream, /ticker, /auth/*).
+  # One process, one port — that is the shape backend/main.py was written for.
+  app:
+    <<: *app-base
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Drops the 400 MB CUDA/NCCL payload xgboost's Linux wheel pulls in. Verified against
+        # test_golden_predictions.py — see the Dockerfile. Set false for a GPU host.
+        PRUNE_CUDA: "true"
+    environment:
+      PORT: 8000
+      # WEB_CONCURRENCY: 1        # each extra worker unpickles its own model.pkl
+      # ENV: production           # sets the Secure flag on the session cookie — HTTPS only, so
+      #                           # leave it OFF for http://localhost or login silently breaks.
+      # FORWARDED_ALLOW_IPS: ...  # your reverse proxy's IP, if there is one. Not '*'.
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ streamlit fallback
+  # The zero-JS UI. Same orchestrator, different skin — useful when you want to check whether a
+  # bug is in the frontend or underneath it. Its Google login is Streamlit-native OIDC and needs
+  # the `[auth]` block in .streamlit/secrets.toml (DEPLOY.md §2b), NOT the .env one.
+  streamlit:
+    <<: *app-base
+    profiles: ["streamlit"]
+    depends_on: [app]
+    command: >
+      streamlit run frontend/app.py
+      --server.port 8501
+      --server.address 0.0.0.0
+      --server.headless true
+      --browser.gatherUsageStats false
+    ports:
+      - "${STREAMLIT_PORT:-8501}:8501"
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ nightly pipeline (one-shot)
+  # `docker compose run --rm pipeline`. Refreshes cached prices, backfills matured prediction
+  # outcomes, reruns the market scan, then the portfolio monitor. Never fetches new symbols — those
+  # stay on-demand (hard-rule #6). SUPABASE_SERVICE_KEY must be set or the monitor stage is skipped
+  # with a printed reason.
+  #
+  # In production this is a GitHub Actions cron (.github/workflows/daily_pipeline.yml) and this
+  # service is just the local/self-hosted equivalent.
+  pipeline:
+    <<: *app-base
+    profiles: ["tools"]
+    command: python -m data_pipeline.run_daily
+
+  # ------------------------------------------------------------------ scheduler (opt-in)
+  # A 24-hour sleep loop, not real cron: it drifts, and it fires relative to container start rather
+  # than to 01:30 UTC. It exists so a self-hosted Docker deploy with no GitHub Actions still gets a
+  # daily refresh. If the exact time matters, drop this and call the `pipeline` service from the
+  # host's crontab instead.
+  scheduler:
+    <<: *app-base
+    profiles: ["scheduler"]
+    command: >
+      sh -c 'while true; do
+        echo "--- run_daily $(date -u +%FT%TZ) ---";
+        python -m data_pipeline.run_daily || echo "run_daily failed; retrying tomorrow";
+        sleep 86400;
+      done'
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ tests (one-shot)
+  # `docker compose run --rm tests`. Plain `pytest` is the offline + real-Supabase suite (~40s).
+  # The Gemini end-to-end tests stay off unless you ask (`-e RUN_LLM=1 tests pytest -m llm`) —
+  # they spend ~5 of the ~20 free calls/DAY. `-e NO_NET=1` skips yfinance/Screener entirely.
+  # `-p no:cacheprovider` because /app is read-only to the runtime user (see the Dockerfile): pytest
+  # would otherwise warn twice per run about not being able to write .pytest_cache. Nothing here
+  # depends on the cache — there is no --lf/--ff workflow inside a throwaway container.
+  tests:
+    <<: *app-base
+    profiles: ["tools"]
+    command: pytest -p no:cacheprovider
+
+volumes:
+  app-cache:

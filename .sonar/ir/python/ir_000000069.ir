@@ -1,0 +1,71 @@
+
+ïå"Screener search, retried once with 'and' <-> '&' swapped when the first try finds nothing.
+
+    Screener's search is a literal substring match over registered names, and it returns ZERO hits
+    for "Larsen and Toubro" â€” the company is registered as *Larsen & Toubro Ltd*. With no variant
+    to fall back on, every tool answered "no data" for India's largest engineering conglomerate
+    asked by the name people actually say, and neither documented recovery could help: the
+    retry-with-the-full-company-name hint was already satisfied, and the prompt rightly forbids the
+    model substituting LT from memory. (Screener happens to index "Mahindra and Mahindra", which is
+    why this looked like it worked.)
+
+    Cheap and safe: one extra cached call only on a total miss, and _accept() still has to approve
+    whatever the variant drags back. (BUGS H8.)
+    "str
+
+0intquery
+Ð Ð(	
+tuple"©5
+3
+
+Þ Þ(" 
+data_pipeline.resolve_search:!
+
+
+Þ Þ(hits"#id#:+
+)
+
+Þ Þ("
+__bool__*:BboolH "
+
+Þ Þ( *
+Þ Þ("
+
+ß ß("¢C
+A
+
+à à(!variant"%
+data_pipeline.resolve_and_variant:+
+)
+
+á á(&"
+__bool__*:BboolH,"*
+
+á á(& *
+á á(2
+á' á(+"K5
+3
+
+á á(" 
+data_pipeline.resolve_search:
+
+á á(."Ç*
+(
+
+á, á(.	"#unknown-value#Btuple(
+&
+
+á, á(."
+#is-exact#:	
+Bbool
+
+
+á, á(."
+#assume#::
+8
+
+á, á(."#set-field# __collection_size:	Bint
+
+á á(."&*	
+
+á á(.*//var/www/html/AI-Stock/data_pipeline/resolve.py

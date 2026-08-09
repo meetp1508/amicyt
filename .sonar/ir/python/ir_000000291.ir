@@ -1,0 +1,12 @@
+
+…û"(amfi_code, display_name, category) for EVERY curated fund, across all categories.
+
+    The candidate pool for a cross-category "which funds returned the most?" ranking â€” bounded to
+    this list by design, which is why the ranking can honestly say it is over a curated set of
+    established funds, not the entire ~1,000-fund market (which no free-tier tool can fetch).
+    "str">*
+(
+
+º º(Z"?python-unknown?Blist
+
+º º(Z*5/var/www/html/AI-Stock/data_pipeline/fund_universe.py

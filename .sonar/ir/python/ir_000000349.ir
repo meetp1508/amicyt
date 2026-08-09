@@ -1,0 +1,1728 @@
+
+T20.0float
+š5int
+B©8"'5d' (short-term) or '6m' (medium-term). Default '6m'."str
+Ğ"get_sector_overview"str
+ËÀ"Recent daily OHLCV price history for an Indian-listed stock. Pass the NSE ticker symbol (e.g. 'RELIANCE', 'TATAELXSI', 'INFY'). Returns real settled prices in INR (latest close, day change, 52-week high/low, recent candles), plus `as_of` (the session they belong to), `is_current`, and `data_gap` when a session could not be obtained. Always cite `as_of`; if `data_gap` or `cross_check` is present, tell the user rather than asserting the number."str
+/’%"Recent real headlines for a symbol."str
+›	"symbols"str
+Ò„"Sector-level view for an NSE sectoral index (Bank, IT, Pharma, ...): directional band, recent performance, median P/E, top movers."str
+P10int
+L50int
+YÌO"Optional ISO date 'YYYY-MM-DD' end of the custom range (default: latest NAV)."str
+1ñ'"How many names to return (default 8)."str
+B8"Sector name, e.g. 'banking', 'IT', 'pharma', 'metals'."str
+eª["Optional subset of 'valuation', 'quality', 'momentum', 'value_screen'. Omit for all four."str
+ç"symbol"str
+øî"The four tools â€” the only thing that makes Gemini "ours".
+
+Each function fetches live per-symbol on demand, then caches into Supabase so the
+same symbol is fast next time. NEVER bulk-load a fixed universe.
+
+Return-value contract (see CLAUDE.md â†’ "Hard rules"):
+  - get_prediction returns a qualitative BAND + real indicator values. It must
+    NEVER return or surface a forecast percentage / calibrated probability.
+  - The other three return facts only (prices, headlines, ratios), never forecasts.
+
+TODO(Step 1-4): implement one function per step, wiring each into orchestrator/model.py
+after it works standalone.
+"str
+¦	×›	"REAL, established Indian mutual funds ranked by PAST return â€” the tool that lets you NAME actual funds (never invent scheme names). Two modes:\nâ€¢ DEFAULT (basis omitted or 'returns') â€” rank funds by past return, highest first, for 'which funds gave the most return?', 'best performing funds', 'top 10y return funds', 'top flexi cap / small cap funds'. WITH a `category` it ranks within it; WITHOUT one it ranks ACROSS all categories. Use `horizon` for the span ('5y' default, '10y', '3y', 'since inception'). This mode is NEUTRAL â€” do NOT frame it around the user's portfolio; the result carries a `portfolio_offer` you can relay as a follow-up.\nâ€¢ basis='portfolio' â€” pick funds that DIVERSIFY the signed-in user's own holdings. Use ONLY when the user asks for picks *for them / their portfolio / their strategy*.\nReturns each fund's NAV and past CAGRs (Direct-Growth plan). FACTS ONLY â€” NO forecast, NOT advice to buy; it's a curated set of established funds, not the whole market. Quote the returns as PAST performance, note the expense ratio is unknown. Do NOT retreat to only listing sectors/categories. For deeper facts on one fund, call get_fund_overview."str
+ÊÁ¿"Optional: a return span BEYOND the default 1y/3y/5y, e.g. '10y', '7y', or 'since inception'. Returned as `requested_return`, computed from the NAV history (honest if the fund is too young)."str
+{"everything"str
+q"max"str
+¤	"aspects"str
+„"e.g. '5d' or '6m'"str
+–"compare_symbols"str
+260int
+""get_portfolio_overview"str
+I…?"NSE ticker symbol or company name, e.g. RELIANCE or JSW Steel"str
+Û
+"category"str
+â"type"str
+Aç7"'up' (strongest setups, default) or 'down' (weakest)."str
+@ö6"Optional sector filter, e.g. 'Bank', 'IT', 'Pharma'."str
+¾
+"momentum"str
+±¡¦"2-5 NSE ticker symbols or company names, e.g. ['INFY', 'TCS', 'Wipro']. Pass the user's own words for a company â€” do not translate a name to a ticker from memory."str
+Ÿ—”"SIDE-BY-SIDE COMPARISON of 2 to 5 Indian-listed companies in ONE call. Use this whenever the question compares named companies â€” 'compare INFY and TCS', 'which is better, HDFC Bank or ICICI?', 'X vs Y', 'how does A stack up against B and C?', or a follow-up asking for peers to be put beside a stock already discussed. Prefer it over calling the single-symbol tools once per company: it returns valuation (P/E vs the sector median, market cap, book value, dividend yield), quality (ROE, ROCE, revenue, net profit), momentum (price, RSI, position vs the 50/200-day MAs, MACD state, 1m/3m/1y returns) and the Graham value-screen pass count for every name at once. FACTS ONLY â€” it deliberately returns NO directional band and NO ranking; call get_prediction separately for whichever single name the user then wants a view on. If any name is ambiguous or retired the whole call refuses and tells you so: ask the user which company they meant, then call again with exact symbols. Never compare the ones that resolved and quietly drop the rest."str
+ÉÆ¾"Optional ISO date 'YYYY-MM-DD' for a CUSTOM date-range return (pair with `end`), e.g. start='2019-01-01'. Use for 'return from 2019 to 2023' â€” normalise the user's dates to ISO yourself."str
+ó"get_methodology"str
+İ"description"str
+§¼œ"Fund name or AMFI scheme code, e.g. 'Parag Parikh Flexi Cap' or '122639'. Pass the user's own words â€” don't translate a fund name to a code from memory."str
+íâ"The signed-in user's WHOLE PORTFOLIO at once â€” use it for questions about their holdings collectively rather than one stock: 'how diversified am I?', 'how is my portfolio doing?', 'am I too concentrated?', 'what's my overall P&L?', 'am I overexposed to banks?'. Returns every saved holding with its quantity, average cost, latest cached close and unrealised P&L; portfolio totals; sector exposure; and a concentration read (top holding %, top-3 %, HHI 0-10000) plus any overlapping sector bets. Takes NO arguments â€” it always and only reads the CURRENT user's own saved holdings. If the user isn't signed in, or has saved none, it says so: report that honestly and never invent holdings. For a view of ONE stock use the other tools."str
+†0int
+)"6m"str
+u
+"lifetime"str
+Iì?"'5d' (this week / short-term) or '6m' (months). Default '6m'."str
+Æ	"integer"str
+>"next ~6 months"str
+½	"quality"str
+à"parameters"str
+¹"scheme"str
+¢""bool
+œ8int
+É"end"str
+¶"scan_market"str
+V25.0float
+i"inception"str
+‚éx"'returns' (default) to rank by past return, or 'portfolio' to pick funds that diversify the signed-in user's holdings."str
+‚¸x"Ranked shortlist of stocks with the strongest/weakest technical setups, for discovery questions with no named company."str
+"search_news"str
+9•/"NSE ticker symbol, e.g. RELIANCE or TATAELXSI"str
+ğ"get_quote"str
+–ù‹"Qualitative directional band for a symbol over a horizon, plus the real technical indicator values behind it. Never returns a percentage."str
+ğŞå"Fund category IN THE USER'S OWN WORDS â€” pass what they typed, don't map it to a category name yourself. Handles a specific category ('flexi cap', 'index', 'tax saver', 'mid cap', 'small cap') AND a breadth ('equity' â†’ ranks across all equity categories, 'all'/'any' â†’ everything). OMIT only when the user named no scope at all, or in portfolio mode."str
+N14int
+9î/"How many funds to return (default 5, max 10)."str
+&"5d"str
+20int
+R30int
+Ä"limit"str
+Ò…"VALUE SCREEN for an Indian-listed stock â€” Benjamin Graham's defensive-investor criteria, computed from real reported figures. Use it whenever the question is whether a stock is CHEAP or EXPENSIVE in the value-investing sense: 'is X undervalued?', 'is X cheap?', 'what's a fair price for X?', 'is X a value buy?', 'does X have a margin of safety?', 'is X worth buying at this price?'. Returns the GRAHAM NUMBER (an implied price CEILING = sqrt(22.5 x EPS x book value per share), NOT a fair value, a target or a forecast) with the current price beside it, plus pass/fail on each defensive criterion (price vs 3-year average earnings, P/E x P/B <= 22.5, earnings stability, dividend record, debt/equity) and a 'passes N of M' score. Criteria it cannot evaluate are listed in `not_evaluated` and are NEVER counted as passed. This bar is deliberately austere â€” most quality growth companies fail it â€” so failing is information, not a sell signal. Pairs well with get_fundamentals (the raw ratios) for a full valuation answer."str
+å"properties"str
+12int
+s"all"str
+w"launch"str
+ÙµÎ"MUTUAL FUND overview for an Indian (AMFI-listed) scheme â€” use for any question about a MUTUAL FUND rather than a stock: 'how is the Parag Parikh Flexi Cap fund doing?', 'NAV of HDFC Balanced Advantage', 'is <fund> a good SIP?', 'compare my ELSS fund'. Accepts a fund NAME or an AMFI scheme code. Returns the latest NAV (dated), category, fund house, and 1y/3y/5y CAGR computed from real NAV history, plus a small screen (category-relative return; expense ratio reported as UNKNOWN because the free feed doesn't publish it â€” say so, never guess it). FACTS ONLY, no forecast: CAGR is past return, not a prediction. If the name matches several DIFFERENT funds it returns `candidates` and refuses â€” list them and ask which. If several PLANS of ONE fund match it resolves to the Direct-Growth plan and returns `plan_note`/`other_plans`; state which plan the figures are for, since Regular plans return less after fees. Do NOT use this for individual stocks â€” use the stock tools for those. To rank/compare SEVERAL funds or find top performers, use suggest_funds instead of calling this repeatedly."str
+íÂâ"Real fundamental ratios for an Indian-listed stock from Screener.in: P/E, ROE, ROCE, revenue, net profit, market cap, book value, dividend yield. Use for valuation / financial-health questions. Money values are in INR crore."str
+‘ÿ†"The CURRENT price of an Indian-listed stock, fetched live. Use this for 'what's the price of X right now' / 'how is X trading today'. During an open NSE session it returns the last traded price; when the market is closed it returns the last completed session's official close. ALWAYS returns `as_of` (the timestamp or date the price belongs to) and `is_live` â€” quote both, and never describe a closing price as the live price. For indicators, trends or anything feeding a prediction, use get_price_history instead."str
+¿"value_screen"str
+kãa"Return span to rank by (returns mode): '5y' (default), '10y', '3y', '1y', or 'since inception'."str
+Ğ©Å"These are REAL, established funds in this category, shown in order of their PAST 5-year annualised return (CAGR). Past performance does NOT predict future returns, and this is NOT a recommendation, a ranking of 'the best', or advice to buy any of them â€” it is a starting shortlist to research. No forward-looking view is made for any fund (deliberately: get_prediction, the only forecasting tool, does not cover funds). Figures are for the Direct-Growth plan; the same fund's Regular plan returns a little less after distributor fees. The expense ratio is not published by the free data feed, so it is UNKNOWN for every fund here â€” a real cost to returns we could not verify. Tell the user to check a couple of these themselves (or ask for a full get_fund_overview on any one) before deciding, and never present this as a buy list."str
+Ú"name"str
+y"start"str
+£"get_fundamentals"str
+ØáÍ"DISCOVERY tool for market-wide questions with NO named company â€” 'which stocks will move up this week?', 'what looks strong/weak right now?', 'top movers', 'best momentum stocks'. Returns a ranked shortlist from a nightly precomputed screen of a curated liquid universe, each name with its qualitative band and real current indicators (price, RSI, MAs, MACD, recent returns). It ranks TECHNICAL SETUPS, not a guaranteed move. Use 'up' for strength / '5d' for this-week/short-term and '6m' for months. After showing the shortlist, offer to deep-dive one name with get_price_history / get_fundamentals / search_news. Do NOT use this for a question about a specific named stock â€” use the per-symbol tools for that."str
+<"next ~1 week"str
+¹2int
+÷"get_prediction"str
+*21int
+Ö"suggest_funds"str
+
+'7int
+Ñ"get_value_score"str
+NoneNoneType
+	"horizon"str
+k"since inception"str
+í
+"required"str
+H¥>"P/E, ROE, revenue and other fundamental ratios for a symbol."str
+ã"object"str
+´"get_fund_overview"str
+È¾"no data for this symbol â€” it may be misspelt, unlisted, or a ticker that no longer trades. Call this SAME tool again with the full company name (e.g. 'Tata Motors Ltd') before giving up."str
+ë³à"Recent real news headlines for an Indian-listed stock, with source, date and a link. Use for questions about news, recent events, or 'what's happening' with a company. Large-caps return more than thinly-covered small-caps."str
+—ŸŒ"Qualitative directional outlook for an Indian-listed stock over a horizon, with the real technical indicators behind it (RSI, moving averages, MACD state). Returns a BAND (e.g. 'Roughly an even chance', 'Likely'), never a percentage. Use horizon '5d' for short-term (days/next week) questions and '6m' for medium-term (months) questions. If the stock is too newly listed to have enough price history, it returns `status: 'insufficient_history'` with NO band (plus `sessions`, `sessions_needed` and whatever indicators are computable) â€” report that honestly and answer from get_fundamentals / search_news instead. Do NOT invent or substitute a band."str
+o"sinceinception"str
+½"direction"str
+L~C"^\s*(\d+(?:\.\d+)?)\s*(y|yr|yrs|year|years|m|mo|month|months)\s*$"str
+é"string"str
+¼"valuation"str
+æ"basis"str
+É"sector"str
+Û"get_price_history"str
+û’"SECTOR-level analysis for an NSE sectoral index â€” use when the user asks about a whole sector/theme rather than one company ('how's the banking sector?', 'is IT looking weak?', 'pharma outlook', 'which sector is strong?'), or to frame a single stock against its sector. Covers Bank, IT, Pharma, Auto, FMCG, Metals, Realty, Energy, Media, Financials, PSU Bank, Private Bank, Infrastructure. Returns the sector index's qualitative directional BAND (never a %) with its real indicators (RSI, MAs, MACD), recent 1-week/1-month index performance, a sector median P/E (computed from cached constituents), and the top constituent movers. Pass 'up'/'6m' style horizons: '5d' short-term, '6m' (default) medium-term. Free-text sector names are resolved ('banking'->Bank, 'oil & gas'->Energy)."str
+AŞ7"Recent OHLCV price candles for any NSE-listed symbol."str
+ØôÍ"HOW THIS SYSTEM WORKS AND HOW ACCURATE IT REALLY IS. Use it whenever the user asks about the assistant itself rather than about a stock: 'how accurate are you?', 'how reliable are your predictions?', 'can I trust this?', 'how does this work?', 'what's your track record?', 'why don't you give a percentage?', 'what data do you use?', 'what are your limitations?'. Returns the REAL measured walk-forward AUC (barely above chance), the walk-forward calibration error, the per-regime accuracy split, the five candidate model inputs that were tested and REJECTED with the reason for each, why a qualitative band is shown instead of a forecast percentage, and what the system cannot do. Takes NO arguments. Relay these numbers plainly and do NOT soften them, round them up, or describe the system as more reliable than the payload says it is â€” an honest limitation is the whole point of this tool. Never answer a question about this system's accuracy from memory; call this."str
+m"since_inception"str	ïlist
+Átuple"¦Á$
+"
+
+Ü Ü("˜"#unknown-value#$
+"
+
+Û Û(*–"#unknown-value#$
+"
+
+Ú Ú(&”"#unknown-value#$
+"
+
+Ù Ù(&’"#unknown-value#$
+"
+
+Ø Ø(4"#unknown-value#$
+"
+
+× ×(."#unknown-value#$
+"
+
+Ö Ö(Œ"#unknown-value#$
+"
+
+Õ Õ(&Š"#unknown-value#$
+"
+
+Ô Ô((ˆ"#unknown-value#$
+"
+
+Ó Ó(†"#unknown-value#$
+"
+
+Ò Ò($„"#unknown-value#$
+"
+
+Ñ Ñ(*‚"#unknown-value#$
+"
+
+Ğ Ğ(€"#unknown-value#$
+"
+
+Ó Ó(.ı"#unknown-value#$
+"
+
+Ò Ò(û"#unknown-value#$
+"
+
+Ñ Ñ((ù"#unknown-value#$
+"
+
+Ğ Ğ(÷"#unknown-value#$
+"
+
+Ï Ï($õ"#unknown-value#$
+"
+
+Î Î(*ó"#unknown-value#$
+"
+
+Í Í(ñ"#unknown-value##
+!
+
+¡_ ¡(a"#unknown-value#-
++
+ ("annotations"?python-unknown?%
+#
+ (Any"?python-unknown?'
+%
+ (types"?python-unknown?/
+-
+ (5ingest_symbol"?python-unknown?8
+6
+ (@last_completed_session"?python-unknown?3
+1
+ (>cross_check_close"?python-unknown?,
+*
+ (>
+live_quote"?python-unknown?3
+1
+ (C	ambiguous_matches"?python-unknown?.
+,
+ (C
+company_name"?python-unknown?0
+.
+ (Cresolve_symbol"?python-unknown?0
+.
+ (Cretired_ticker"?python-unknown?3
+1
+ (?get_instrument_id"?python-unknown?.
+,
+ (?get_supabase"?python-unknown?*
+(
+ (?is_stock"?python-unknown?,
+*
+ (RECENT_CANDLES"#id#:Bint(
+&
+   (
+WINDOW_52W"#id#:Bint)
+'
+% '(<_RETRY_HINT"#id#:Bstr$
+"
+* @%closure"#new-object#!
+
+* @"#set-field# Any:'
+%
+* @"?python-partial-apply?:$
+"
+@ W%closure"#new-object#!
+
+@ W"#set-field# Any:'
+%
+@ W"?python-partial-apply?:%
+#
+W Ì%closure"#new-object#"
+ 
+W Ì"#set-field# Any:*
+(
+W Ì"#set-field# _RETRY_HINT:)
+'
+W Ì"#set-field# WINDOW_52W:-
++
+W Ì "#set-field# RECENT_CANDLES:(
+&
+W Ì!"?python-partial-apply?:&
+$
+Ì á"%closure"#new-object##
+!
+Ì á#"#set-field# Any:")
+'
+Ì á$"?python-partial-apply?:":
+8
+
+á á((%_EVENT_WINDOW_DAYS"#new-object#Bdict"
+ 
+
+á á(("	#map-set#:%&'"
+ 
+
+á á('+"	#map-set#:%)*&
+$
+ä ‡,%closure"#new-object##
+!
+ä ‡-"#set-field# Any:,2
+0
+ä ‡." #set-field# _EVENT_WINDOW_DAYS:,%)
+'
+ä ‡/"?python-partial-apply?:,&
+$
+‡ ®0%closure"#new-object##
+!
+‡ ®1"#set-field# Any:0)
+'
+‡ ®2"?python-partial-apply?:0&
+$
+® ğ3%closure"#new-object##
+!
+® ğ4"#set-field# Any:3+
+)
+® ğ5"#set-field# _RETRY_HINT:3)
+'
+® ğ6"?python-partial-apply?:3&
+$
+• å7%closure"#new-object##
+!
+• å8"#set-field# Any:7+
+)
+• å9"#set-field# _RETRY_HINT:7)
+'
+• å:"?python-partial-apply?:76
+4
+
+å å(?;_HORIZON_LABEL"#new-object#Bdict"
+ 
+
+å å(&="	#map-set#:;&<"
+ 
+
+å( å(>?"	#map-set#:;)>7
+5
+è è(@_SCAN_EVENT_WINDOW_DAYS"#id#:*Bint&
+$
+ë ›A%closure"#new-object#7
+5
+ë ›B"%##set-field# _SCAN_EVENT_WINDOW_DAYS:A@)
+'
+ë ›C"?python-partial-apply?:A&
+$
+› öD%closure"#new-object##
+!
+› öE"#set-field# Any:D.
+,
+› öF"#set-field# _HORIZON_LABEL:D;)
+'
+› öG"?python-partial-apply?:D&
+$
+¹ óH%closure"#new-object##
+!
+¹ óI"#set-field# Any:H.
+,
+¹ óJ"#set-field# _HORIZON_LABEL:H;)
+'
+¹ óK"?python-partial-apply?:H,
+*
+ó ó(MMAX_HOLDINGS"#id#:LBint+
+)
+ô ô(O_STALE_DAYS"#id#:NBint4
+2
+ú ú(QMIN_HOLDINGS_ADVISED"#id#:PBint4
+2
+û û(SMAX_HOLDINGS_ADVISED"#id#:RBint2
+0
+ü ü(UPOSITION_CAP_PCT"#id#:TBfloat0
+.
+ı ı(WSECTOR_CAP_PCT"#id#:VBfloat&
+$
+€ ´X%closure"#new-object##
+!
+€ ´Y"#set-field# Any:X4
+2
+€ ´Z"" #set-field# MIN_HOLDINGS_ADVISED:XQ4
+2
+€ ´["" #set-field# MAX_HOLDINGS_ADVISED:XS0
+.
+€ ´\"#set-field# POSITION_CAP_PCT:XU.
+,
+€ ´]"#set-field# SECTOR_CAP_PCT:XW)
+'
+€ ´^"?python-partial-apply?:X&
+$
+´ ò_%closure"#new-object##
+!
+´ ò`"#set-field# Any:_+
+)
+´ òa"#set-field# _STALE_DAYS:_O)
+'
+´ òb"?python-partial-apply?:_&
+$
+ò Ÿc%closure"#new-object##
+!
+ò Ÿd"#set-field# Any:c,
+*
+ò Ÿe"#set-field# MAX_HOLDINGS:cM)
+'
+ò Ÿf"?python-partial-apply?:c=
+;
+
+Ÿ  (Yg_INCEPTION_WORDS"#new-object#B	frozenset%
+#
+
+Ÿ  (Xh"#new-object#Bset(
+&
+
+Ÿ  (Xj"#array-add-last#:hi(
+&
+
+Ÿ  (Xl"#array-add-last#:hk(
+&
+
+Ÿ  (Xn"#array-add-last#:hm(
+&
+
+Ÿ  (Xp"#array-add-last#:ho(
+&
+
+Ÿ  (Xr"#array-add-last#:hq(
+&
+
+Ÿ  (Xt"#array-add-last#:hs(
+&
+
+Ÿ  (Xv"#array-add-last#:hu(
+&
+
+Ÿ  (Xx"#array-add-last#:hw(
+&
+
+Ÿ  (Xz"#array-add-last#:hy(
+&
+
+Ÿ  (X|"#array-add-last#:h{<
+:
+
+Ÿ  (Y}"
+	frozenset__init__* :ghBNoneTypeH%
+#
+
+¡_ ¡(c€"#get-field# I:>
+<
+
+¡ ¡(d_HORIZON_RE"
+recompile:~€B
+re.Pattern'
+%
+¤ ­‚%closure"#new-object#.
+,
+¤ ­ƒ"#set-field# _HORIZON_RE:‚+
+)
+¤ ­„"?python-partial-apply?:‚%
+#
+
+Ó Ó(!…"?python-unknown?=
+;
+
+Ó Ó(!‡"#set-field# __collection_size:…†Bint?
+=
+
+Ó Ó(!ˆ_DEEPENED_FUNDS"
+builtinsset*:…Bset'
+%
+Ö ü‰%closure"#new-object#2
+0
+Ö üŠ"#set-field# _DEEPENED_FUNDS:‰ˆ+
+)
+Ö ü‹"?python-partial-apply?:‰'
+%
+ü Æ	Œ%closure"#new-object#%
+#
+ü Æ	"#set-field# Any:Œ2
+0
+ü Æ	"#set-field# _INCEPTION_WORDS:Œg+
+)
+ü Æ	"?python-partial-apply?:Œ'
+%
+Æ	 ä	%closure"#new-object#%
+#
+Æ	 ä	‘"#set-field# Any:+
+)
+Æ	 ä	’"?python-partial-apply?:'
+%
+ä	 Œ
+“%closure"#new-object#%
+#
+ä	 Œ
+”"#set-field# Any:“+
+)
+ä	 Œ
+•"?python-partial-apply?:“'
+%
+Œ
+ ï
+–%closure"#new-object#%
+#
+Œ
+ ï
+—"#set-field# Any:–+
+)
+Œ
+ ï
+˜"?python-partial-apply?:–2
+0
+ï
+ ï
+(™MAX_SUGGEST_FUNDS"#id#:PBint7
+5
+ğ
+ ğ
+(›DEFAULT_SUGGEST_FUNDS"#id#:šBint4
+2
+ü
+ ü
+(FUND_FETCH_WORKERS"#id#:œBint7
+5
+ı
+ ı
+(ŸMAX_COLD_FUND_FETCHES"#id#:Bint'
+%
+€ » %closure"#new-object#%
+#
+€ »¡"#set-field# Any: +
+)
+€ »¢"?python-partial-apply?: '
+%
+» Ê£%closure"#new-object#%
+#
+» Ê¤"#set-field# Any:£+
+)
+» Ê¥"?python-partial-apply?:£'
+%
+Ê Ï¦%closure"#new-object#%
+#
+Ê Ï§"#set-field# Any:¦+
+)
+Ê Ï¨"?python-partial-apply?:¦7
+5
+Û å(ª_PORTFOLIO_DISCLAIMER"#id#:©Bstr'
+%
+ÿ ±«%closure"#new-object#%
+#
+ÿ ±¬"#set-field# Any:«8
+6
+ÿ ±­"#!#set-field# MAX_COLD_FUND_FETCHES:«Ÿ5
+3
+ÿ ±®" #set-field# FUND_FETCH_WORKERS:«+
+)
+ÿ ±¯"?python-partial-apply?:«'
+%
+± Ä°%closure"#new-object#%
+#
+± Ä±"#set-field# Any:°+
+)
+± Ä²"?python-partial-apply?:°'
+%
+Ä ³%closure"#new-object#8
+6
+Ä ´"#!#set-field# DEFAULT_SUGGEST_FUNDS:³›%
+#
+Ä µ"#set-field# Any:³4
+2
+Ä ¶"#set-field# MAX_SUGGEST_FUNDS:³™8
+6
+Ä ·"#!#set-field# _PORTFOLIO_DISCLAIMER:³ª+
+)
+Ä ¸"?python-partial-apply?:³5
+3
+ (ºMIN_COMPARE_SYMBOLS"#id#:¹Bint5
+3
+ (»MAX_COMPARE_SYMBOLS"#id#:šBint)
+'
+¢ ¢(À"#unknown-value#Btuple)
+'
+¢ ¢(Â"
+#is-exact#:ÀÁBbool
+
+¢ ¢(Ã"
+#assume#:Â;
+9
+¢ ¢(Ä"#set-field# __collection_size:À†Bint)
+'
+¢ ¢(Å"#array-add-last#:À¼)
+'
+¢ ¢(Æ"#array-add-last#:À½)
+'
+¢ ¢(Ç"#array-add-last#:À¾)
+'
+¢ ¢(È"#array-add-last#:À¿3
+1
+¢ ¢(FÉCOMPARE_ASPECTS"#id#:ÀBtuple'
+%
+¥ ÀÊ%closure"#new-object#%
+#
+¥ ÀË"#set-field# Any:Ê+
+)
+¥ ÀÌ"?python-partial-apply?:Ê'
+%
+À äÍ%closure"#new-object#%
+#
+À äÎ"#set-field# Any:Í+
+)
+À äÏ"?python-partial-apply?:Í'
+%
+ä ìĞ%closure"#new-object#%
+#
+ä ìÑ"#set-field# Any:Ğ6
+4
+ä ìÒ"!#set-field# MIN_COMPARE_SYMBOLS:Ğº6
+4
+ä ìÓ"!#set-field# MAX_COMPARE_SYMBOLS:Ğ»2
+0
+ä ìÔ"#set-field# COMPARE_ASPECTS:ĞÉ+
+)
+ä ìÕ"?python-partial-apply?:Ğ'
+%
+ì ƒÖ%closure"#new-object#%
+#
+ì ƒ×"#set-field# Any:Ö+
+)
+ì ƒØ"?python-partial-apply?:Ö'
+%
+
+„ Œ(Ù"#new-object#Bdict&
+$
+
+… …(#Ü"	#map-set#:ÙÚÛ&
+$
+
+† †(Nß"	#map-set#:ÙİŞ'
+%
+
+‡ ‹(	á"#new-object#Bdict&
+$
+
+ˆ ˆ(ä"	#map-set#:áâã'
+%
+
+‰ ‰(8æ"#new-object#Bdict'
+%
+
+‰% ‰(7è"#new-object#Bdict&
+$
+
+‰& ‰(6ê"	#map-set#:èâé&
+$
+
+‰ ‰(7ë"	#map-set#:æçè&
+$
+
+‰ ‰(8ì"	#map-set#:áåæ*
+(
+
+Š Š("î"#unknown-value#Blist+
+)
+
+Š Š("ğ"
+#is-exact#:îïBbool!
+
+
+Š Š("ñ"
+#assume#:ğ=
+;
+
+Š Š("ò"#set-field# __collection_size:î†Bint+
+)
+
+Š Š("ó"#array-add-last#:îç&
+$
+
+Š Š("ô"	#map-set#:áíî&
+$
+
+‡ ‹(	õ"	#map-set#:Ùàá'
+%
+
+ ›(ö"#new-object#Bdict&
+$
+
+ ( ø"	#map-set#:öÚ÷&
+$
+
+ ’(	ú"	#map-set#:öİù'
+%
+
+“ š(	û"#new-object#Bdict&
+$
+
+” ”(ü"	#map-set#:ûâã'
+%
+
+• ˜(ı"#new-object#Bdict'
+%
+
+– –(,ş"#new-object#Bdict&
+$
+
+– –(+ÿ"	#map-set#:şâé&
+$
+
+– –(,€"	#map-set#:ıçş'
+%
+
+— —(Q‚"#new-object#Bdict&
+$
+
+— —(,ƒ"	#map-set#:‚âé&
+$
+
+—. —(P…"	#map-set#:‚İ„&
+$
+
+— —(Q†"	#map-set#:ı‚&
+$
+
+• ˜(‡"	#map-set#:ûåı*
+(
+
+™ ™("ˆ"#unknown-value#Blist+
+)
+
+™ ™("‰"
+#is-exact#:ˆïBbool!
+
+
+™ ™("Š"
+#assume#:‰=
+;
+
+™ ™("‹"#set-field# __collection_size:ˆ†Bint+
+)
+
+™ ™("Œ"#array-add-last#:ˆç&
+$
+
+™ ™(""	#map-set#:ûíˆ&
+$
+
+“ š(	"	#map-set#:öàû'
+%
+
+œ ¤("#new-object#Bdict&
+$
+
+ (‘"	#map-set#:Ú&
+$
+
+ (<“"	#map-set#:İ’'
+%
+
+Ÿ £(	”"#new-object#Bdict&
+$
+
+   (•"	#map-set#:”âã'
+%
+
+¡ ¡(8–"#new-object#Bdict'
+%
+
+¡% ¡(7—"#new-object#Bdict&
+$
+
+¡& ¡(6˜"	#map-set#:—âé&
+$
+
+¡ ¡(7™"	#map-set#:–ç—&
+$
+
+¡ ¡(8š"	#map-set#:”å–*
+(
+
+¢ ¢("›"#unknown-value#Blist+
+)
+
+¢ ¢("œ"
+#is-exact#:›ïBbool!
+
+
+¢ ¢(""
+#assume#:œ=
+;
+
+¢ ¢(""#set-field# __collection_size:›†Bint+
+)
+
+¢ ¢("Ÿ"#array-add-last#:›ç&
+$
+
+¢ ¢(" "	#map-set#:”í›&
+$
+
+Ÿ £(	¡"	#map-set#:à”'
+%
+
+¥ ­(¢"#new-object#Bdict&
+$
+
+¦ ¦("¤"	#map-set#:¢Ú£&
+$
+
+§ §(U¦"	#map-set#:¢İ¥'
+%
+
+¨ ¬(	§"#new-object#Bdict&
+$
+
+© ©(¨"	#map-set#:§âã'
+%
+
+ª ª(8©"#new-object#Bdict'
+%
+
+ª% ª(7ª"#new-object#Bdict&
+$
+
+ª& ª(6«"	#map-set#:ªâé&
+$
+
+ª ª(7¬"	#map-set#:©çª&
+$
+
+ª ª(8­"	#map-set#:§å©*
+(
+
+« «("®"#unknown-value#Blist+
+)
+
+« «("¯"
+#is-exact#:®ïBbool!
+
+
+« «("°"
+#assume#:¯=
+;
+
+« «("±"#set-field# __collection_size:®†Bint+
+)
+
+« «("²"#array-add-last#:®ç&
+$
+
+« «("³"	#map-set#:§í®&
+$
+
+¨ ¬(	´"	#map-set#:¢à§'
+%
+
+® »(µ"#new-object#Bdict&
+$
+
+¯ ¯(·"	#map-set#:µÚ¶&
+$
+
+° ±(Q¹"	#map-set#:µİ¸'
+%
+
+² º(	º"#new-object#Bdict&
+$
+
+³ ³(»"	#map-set#:ºâã'
+%
+
+´ ¹(¼"#new-object#Bdict'
+%
+
+µ µ(/¾"#new-object#Bdict&
+$
+
+µ µ(.¿"	#map-set#:¾âé&
+$
+
+µ µ(/À"	#map-set#:¼½¾'
+%
+
+¶ ¶(-Á"#new-object#Bdict&
+$
+
+¶ ¶(,Â"	#map-set#:Áâé&
+$
+
+¶ ¶(-Ã"	#map-set#:¼Á'
+%
+
+· ·(,Å"#new-object#Bdict&
+$
+
+· ·(+Ç"	#map-set#:ÅâÆ&
+$
+
+· ·(,È"	#map-set#:¼ÄÅ'
+%
+
+¸ ¸(,Ê"#new-object#Bdict&
+$
+
+¸ ¸(+Ë"	#map-set#:Êâé&
+$
+
+¸ ¸(,Ì"	#map-set#:¼ÉÊ&
+$
+
+´ ¹(Í"	#map-set#:ºå¼&
+$
+
+² º(	Î"	#map-set#:µàº'
+%
+
+¼ È(Ï"#new-object#Bdict&
+$
+
+½ ½(%Ñ"	#map-set#:ÏÚĞ&
+$
+
+¾ ¿(XÓ"	#map-set#:ÏİÒ'
+%
+
+À Ç(	Ô"#new-object#Bdict&
+$
+
+Á Á(Õ"	#map-set#:Ôâã'
+%
+
+Â Å(Ö"#new-object#Bdict'
+%
+
+Ã Ã(,×"#new-object#Bdict&
+$
+
+Ã Ã(+Ø"	#map-set#:×âé&
+$
+
+Ã Ã(,Ù"	#map-set#:ÖÉ×'
+%
+
+Ä Ä(-Ú"#new-object#Bdict&
+$
+
+Ä Ä(,Û"	#map-set#:Úâé&
+$
+
+Ä Ä(-Ü"	#map-set#:ÖÚ&
+$
+
+Â Å(İ"	#map-set#:ÔåÖ*
+(
+
+Æ Æ("Ş"#unknown-value#Blist+
+)
+
+Æ Æ("ß"
+#is-exact#:ŞïBbool!
+
+
+Æ Æ("à"
+#assume#:ß=
+;
+
+Æ Æ("á"#set-field# __collection_size:Ş†Bint+
+)
+
+Æ Æ("â"#array-add-last#:ŞÉ&
+$
+
+Æ Æ("ã"	#map-set#:ÔíŞ&
+$
+
+À Ç(	ä"	#map-set#:ÏàÔ=
+;
+
+ƒ É(åTOOL_DECLARATIONS"#unknown-value#Blist+
+)
+
+ƒ É(æ"
+#is-exact#:åïBbool!
+
+
+ƒ É(ç"
+#assume#:æ=
+;
+
+ƒ É(è"#set-field# __collection_size:å†Bint+
+)
+
+ƒ É(é"#array-add-last#:åÙ+
+)
+
+ƒ É(ê"#array-add-last#:åö+
+)
+
+ƒ É(ë"#array-add-last#:å+
+)
+
+ƒ É(ì"#array-add-last#:å¢+
+)
+
+ƒ É(í"#array-add-last#:åµ+
+)
+
+ƒ É(î"#array-add-last#:åÏ6
+4
+
+Ì Ô(ïTOOL_REGISTRY"#new-object#Bdict&
+$
+
+Í Í(ò"	#map-set#:ïğñ&
+$
+
+Î Î(*ô"	#map-set#:ïÛó&
+$
+
+Ï Ï($ö"	#map-set#:ï÷õ&
+$
+
+Ğ Ğ(ø"	#map-set#:ï÷&
+$
+
+Ñ Ñ((ú"	#map-set#:ï£ù&
+$
+
+Ò Ò(ü"	#map-set#:ï¶û&
+$
+
+Ó Ó(.ş"	#map-set#:ïĞı(
+&
+
+ç ç(€"#get-field# Type:+
+)
+
+ç ç(""#get-field# OBJECT:€'
+%
+
+è í(‚"#new-object#Bdict(
+&
+
+ê ê(#ƒ"#get-field# Type:+
+)
+
+ê ê(*„"#get-field# STRING:ƒ(
+&
+
+é ì(†"Schema* :„…H&
+$
+
+é ì(‡"	#map-set#:‚ç†*
+(
+
+î î(ˆ"#unknown-value#Blist+
+)
+
+î î(‰"
+#is-exact#:ˆïBbool!
+
+
+î î(Š"
+#assume#:‰=
+;
+
+î î(‹"#set-field# __collection_size:ˆ†Bint+
+)
+
+î î(Œ"#array-add-last#:ˆç*
+(
+
+æ ï(	"Schema* :‚ˆH7
+5
+
+Û ğ("FunctionDeclaration* :ğÿH(
+&
+
+ü ü("#get-field# Type:+
+)
+
+ü ü("‘"#get-field# OBJECT:'
+%
+
+ı ‚(’"#new-object#Bdict(
+&
+
+ÿ ÿ(#“"#get-field# Type:+
+)
+
+ÿ ÿ(*”"#get-field# STRING:“(
+&
+
+ş (–"Schema* :”•H&
+$
+
+ş (—"	#map-set#:’ç–*
+(
+
+ƒ ƒ(˜"#unknown-value#Blist+
+)
+
+ƒ ƒ(™"
+#is-exact#:˜ïBbool!
+
+
+ƒ ƒ(š"
+#assume#:™=
+;
+
+ƒ ƒ(›"#set-field# __collection_size:˜†Bint+
+)
+
+ƒ ƒ(œ"#array-add-last#:˜ç*
+(
+
+û „(	"Schema* :‘’˜H7
+5
+
+ñ …("FunctionDeclaration* :ÛH(
+&
+
+” ”( "#get-field# Type:+
+)
+
+” ”("¡"#get-field# OBJECT: '
+%
+
+• (¢"#new-object#Bdict(
+&
+
+— —(#£"#get-field# Type:+
+)
+
+— —(*¤"#get-field# STRING:£(
+&
+
+– ™(¥"Schema* :¤•H&
+$
+
+– ™(¦"	#map-set#:¢ç¥(
+&
+
+› ›(#§"#get-field# Type:+
+)
+
+› ›(*¨"#get-field# STRING:§(
+&
+
+š (ª"Schema* :¨©H&
+$
+
+š («"	#map-set#:¢ª*
+(
+
+Ÿ Ÿ(¬"#unknown-value#Blist+
+)
+
+Ÿ Ÿ(­"
+#is-exact#:¬ïBbool!
+
+
+Ÿ Ÿ(®"
+#assume#:­=
+;
+
+Ÿ Ÿ(¯"#set-field# __collection_size:¬†Bint+
+)
+
+Ÿ Ÿ(°"#array-add-last#:¬ç*
+(
+
+“  (	±"Schema* :¡¢¬H7
+5
+
+† ¡(²"FunctionDeclaration* :÷Ÿ±H(
+&
+
+ª ª(´"#get-field# Type:+
+)
+
+ª ª("µ"#get-field# OBJECT:´'
+%
+
+« °(¶"#new-object#Bdict(
+&
+
+­ ­(#·"#get-field# Type:+
+)
+
+­ ­(*¸"#get-field# STRING:·(
+&
+
+¬ ¯(¹"Schema* :¸•H&
+$
+
+¬ ¯(º"	#map-set#:¶ç¹*
+(
+
+± ±(»"#unknown-value#Blist+
+)
+
+± ±(¼"
+#is-exact#:»ïBbool!
+
+
+± ±(½"
+#assume#:¼=
+;
+
+± ±(¾"#set-field# __collection_size:»†Bint+
+)
+
+± ±(¿"#array-add-last#:»ç*
+(
+
+© ²(	À"Schema* :µ¶»H7
+5
+
+¢ ³(Á"FunctionDeclaration* :³ÀH(
+&
+
+¼ ¼(Ã"#get-field# Type:+
+)
+
+¼ ¼("Ä"#get-field# OBJECT:Ã'
+%
+
+½ Â(Å"#new-object#Bdict(
+&
+
+¿ ¿(#Æ"#get-field# Type:+
+)
+
+¿ ¿(*Ç"#get-field# STRING:Æ(
+&
+
+¾ Á(È"Schema* :Ç•H&
+$
+
+¾ Á(É"	#map-set#:ÅçÈ*
+(
+
+Ã Ã(Ê"#unknown-value#Blist+
+)
+
+Ã Ã(Ë"
+#is-exact#:ÊïBbool!
+
+
+Ã Ã(Ì"
+#assume#:Ë=
+;
+
+Ã Ã(Í"#set-field# __collection_size:Ê†Bint+
+)
+
+Ã Ã(Î"#array-add-last#:Êç*
+(
+
+» Ä(	Ï"Schema* :ÄÅÊH7
+5
+
+´ Å(Ğ"FunctionDeclaration* :£ÂÏH(
+&
+
+Ø Ø(Ó"#get-field# Type:+
+)
+
+Ø Ø("Ô"#get-field# OBJECT:Ó'
+%
+
+Ù Ş(Õ"#new-object#Bdict(
+&
+
+Û Û(#Ö"#get-field# Type:+
+)
+
+Û Û(*×"#get-field# STRING:Ö(
+&
+
+Ú İ(Ø"Schema* :×•H&
+$
+
+Ú İ(Ù"	#map-set#:ÕçØ*
+(
+
+ß ß(Ú"#unknown-value#Blist+
+)
+
+ß ß(Û"
+#is-exact#:ÚïBbool!
+
+
+ß ß(Ü"
+#assume#:Û=
+;
+
+ß ß(İ"#set-field# __collection_size:Ú†Bint+
+)
+
+ß ß(Ş"#array-add-last#:Úç*
+(
+
+× à(	ß"Schema* :ÔÕÚH7
+5
+
+Æ á(à"FunctionDeclaration* :ÑÒßH(
+&
+
+ğ ğ(â"#get-field# Type:+
+)
+
+ğ ğ("ã"#get-field# OBJECT:â'
+%
+
+ñ ‚(ä"#new-object#Bdict(
+&
+
+ó ó(#å"#get-field# Type:+
+)
+
+ó ó(*æ"#get-field# STRING:å(
+&
+
+ò õ(è"Schema* :æçH&
+$
+
+ò õ(é"	#map-set#:ä½è(
+&
+
+÷ ÷(#ê"#get-field# Type:+
+)
+
+÷ ÷(*ë"#get-field# STRING:ê(
+&
+
+ö ù(í"Schema* :ëìH&
+$
+
+ö ù(î"	#map-set#:äí(
+&
+
+û û(#ï"#get-field# Type:,
+*
+
+û û(+ğ"#get-field# INTEGER:ï(
+&
+
+ú ı(ò"Schema* :ğñH&
+$
+
+ú ı(ó"	#map-set#:äÄò(
+&
+
+ÿ ÿ(#ô"#get-field# Type:+
+)
+
+ÿ ÿ(*õ"#get-field# STRING:ô(
+&
+
+ş (÷"Schema* :õöH&
+$
+
+ş (ø"	#map-set#:äÉ÷(
+&
+
+ï ƒ(	ù"Schema* :ãäH7
+5
+
+â „(ú"FunctionDeclaration* :¶áùH(
+&
+
+” ”(ü"#get-field# Type:+
+)
+
+” ”("ı"#get-field# OBJECT:ü'
+%
+
+• (ş"#new-object#Bdict(
+&
+
+— —(#ÿ"#get-field# Type:+
+)
+
+— —(*€"#get-field# STRING:ÿ(
+&
+
+– ™(‚"Schema* :€H&
+$
+
+– ™(ƒ"	#map-set#:şÉ‚(
+&
+
+› ›(#„"#get-field# Type:+
+)
+
+› ›(*…"#get-field# STRING:„(
+&
+
+š (†"Schema* :…©H&
+$
+
+š (‡"	#map-set#:ş†*
+(
+
+Ÿ Ÿ(ˆ"#unknown-value#Blist+
+)
+
+Ÿ Ÿ(‰"
+#is-exact#:ˆïBbool!
+
+
+Ÿ Ÿ(Š"
+#assume#:‰=
+;
+
+Ÿ Ÿ(‹"#set-field# __collection_size:ˆ†Bint+
+)
+
+Ÿ Ÿ(Œ"#array-add-last#:ˆÉ*
+(
+
+“  (	"Schema* :ışˆH7
+5
+
+… ¡("FunctionDeclaration* :ĞûH(
+&
+
+³% ³(/‘"#get-field# Type:+
+)
+
+³% ³(6’"#get-field# OBJECT:‘'
+%
+
+³C ³(E“"#new-object#Bdict(
+&
+
+³ ³(F”"Schema* :’“H7
+5
+
+¢ ´(•"FunctionDeclaration* :”H(
+&
+
+Ç Ç(˜"#get-field# Type:+
+)
+
+Ç Ç("™"#get-field# OBJECT:˜'
+%
+
+È Ö(š"#new-object#Bdict(
+&
+
+Ê Ê(#œ"#get-field# Type:*
+(
+
+Ê Ê()"#get-field# ARRAY:œ(
+&
+
+Ë, Ë(6"#get-field# Type:+
+)
+
+Ë, Ë(=Ÿ"#get-field# STRING:&
+$
+
+Ë Ë(> "Schema* :ŸH*
+(
+
+É Ï(¢"Schema* : ¡H&
+$
+
+É Ï(£"	#map-set#:š›¢(
+&
+
+Ñ Ñ(#¥"#get-field# Type:*
+(
+
+Ñ Ñ()¦"#get-field# ARRAY:¥(
+&
+
+Ò, Ò(6§"#get-field# Type:+
+)
+
+Ò, Ò(=¨"#get-field# STRING:§&
+$
+
+Ò Ò(>©"Schema* :¨H*
+(
+
+Ğ Õ(«"Schema* :¦©ªH&
+$
+
+Ğ Õ(¬"	#map-set#:š¤«*
+(
+
+× ×( ­"#unknown-value#Blist+
+)
+
+× ×( ®"
+#is-exact#:­ïBbool!
+
+
+× ×( ¯"
+#assume#:®=
+;
+
+× ×( °"#set-field# __collection_size:­†Bint+
+)
+
+× ×( ±"#array-add-last#:­›*
+(
+
+Æ Ø(	²"Schema* :™š­H7
+5
+
+µ Ù(³"FunctionDeclaration* :–—²H(
+&
+
+ì ì(¶"#get-field# Type:+
+)
+
+ì ì("·"#get-field# OBJECT:¶'
+%
+
+í „(¸"#new-object#Bdict(
+&
+
+ï ï(#º"#get-field# Type:+
+)
+
+ï ï(*»"#get-field# STRING:º(
+&
+
+î ó(½"Schema* :»¼H&
+$
+
+î ó(¾"	#map-set#:¸¹½(
+&
+
+õ õ(#¿"#get-field# Type:+
+)
+
+õ õ(*À"#get-field# STRING:¿(
+&
+
+ô ù(Â"Schema* :ÀÁH&
+$
+
+ô ù(Ã"	#map-set#:¸Â(
+&
+
+û û(#Ä"#get-field# Type:+
+)
+
+û û(*Å"#get-field# STRING:Ä(
+&
+
+ú ÿ(Ç"Schema* :ÅÆH%
+#
+
+ú ÿ(È"	#map-set#:¸yÇ(
+&
+
+ (#Ê"#get-field# Type:+
+)
+
+ (*Ë"#get-field# STRING:Ê(
+&
+
+€ ƒ(Í"Schema* :ËÌH&
+$
+
+€ ƒ(Î"	#map-set#:¸ÉÍ*
+(
+
+… …(Ï"#unknown-value#Blist+
+)
+
+… …(Ğ"
+#is-exact#:ÏïBbool!
+
+
+… …(Ñ"
+#assume#:Ğ=
+;
+
+… …(Ò"#set-field# __collection_size:Ï†Bint+
+)
+
+… …(Ó"#array-add-last#:Ï¹*
+(
+
+ë †(	Ô"Schema* :·¸ÏH7
+5
+
+Ú ‡(Õ"FunctionDeclaration* :´µÔH(
+&
+
+› ›(Ø"#get-field# Type:+
+)
+
+› ›("Ù"#get-field# OBJECT:Ø'
+%
+
+œ ´(Ú"#new-object#Bdict(
+&
+
+ (#Ü"#get-field# Type:+
+)
+
+ (*İ"#get-field# STRING:Ü(
+&
+
+ ¥(ß"Schema* :İŞH&
+$
+
+ ¥(à"	#map-set#:ÚÛß(
+&
+
+§ §(#á"#get-field# Type:+
+)
+
+§ §(*â"#get-field# STRING:á(
+&
+
+¦ ª(ä"Schema* :âãH&
+$
+
+¦ ª(å"	#map-set#:Úä(
+&
+
+¬ ¬(#ç"#get-field# Type:+
+)
+
+¬ ¬(*è"#get-field# STRING:ç(
+&
+
+« ¯(ê"Schema* :èéH&
+$
+
+« ¯(ë"	#map-set#:Úæê(
+&
+
+± ±(#ì"#get-field# Type:,
+*
+
+± ±(+í"#get-field# INTEGER:ì(
+&
+
+° ³(ï"Schema* :íîH&
+$
+
+° ³(ğ"	#map-set#:ÚÄï(
+&
+
+š µ(	ñ"Schema* :ÙÚH7
+5
+
+ˆ ¶(ò"FunctionDeclaration* :Ö×ñH(
+&
+
+Ç% Ç(/õ"#get-field# Type:+
+)
+
+Ç% Ç(6ö"#get-field# OBJECT:õ'
+%
+
+ÇC Ç(E÷"#new-object#Bdict(
+&
+
+Ç Ç(Fø"Schema* :ö÷H7
+5
+
+· È(ù"FunctionDeclaration* :óôøH?
+=
+
+Ú É(úACTIVE_DECLARATIONS"#unknown-value#Blist+
+)
+
+Ú É(û"
+#is-exact#:úïBbool!
+
+
+Ú É(ü"
+#assume#:û=
+;
+
+Ú É(ı"#set-field# __collection_size:ú†BintC
+A
+
+Ú É(şACTIVE_DECLARATIONS"?python-unknown?*Blist8
+6
+
+Ï İ(ÿACTIVE_REGISTRY"#new-object#Bdict&
+$
+
+Ğ Ğ("	#map-set#:ÿğ€&
+$
+
+Ñ Ñ(*ƒ"	#map-set#:ÿÛ‚&
+$
+
+Ò Ò($…"	#map-set#:ÿ÷„&
+$
+
+Ó Ó(‡"	#map-set#:ÿ†&
+$
+
+Ô Ô((‰"	#map-set#:ÿ£ˆ&
+$
+
+Õ Õ(&‹"	#map-set#:ÿÑŠ&
+$
+
+Ö Ö("	#map-set#:ÿ¶Œ&
+$
+
+× ×(."	#map-set#:ÿĞ&
+$
+
+Ø Ø(4‘"	#map-set#:ÿ&
+$
+
+Ù Ù(&“"	#map-set#:ÿó’&
+$
+
+Ú Ú(&•"	#map-set#:ÿ–”&
+$
+
+Û Û(*—"	#map-set#:ÿ´–&
+$
+
+Ü Ü("™"	#map-set#:ÿÖ˜?
+=
+
+æ æ(JšUSER_SCOPED_TOOLS"#new-object#B	frozenset&
+$
+
+æ æ(I›"#new-object#Bset+
+)
+
+æ æ(Iœ"#array-add-last#:›+
+)
+
+æ æ(I"#array-add-last#:›Ö?
+=
+
+æ æ(J"
+	frozenset__init__* :š›BNoneTypeH.
+,
+
+è è(,Ÿ"?python-unknown?:şBset.
+,
+
+è0 è(D "
+builtinsset*:ÿBset/
+-
+
+è è(D¡"
+#binop ==#2==:Ÿ Bbool.
+,
+è ê(H£"#built-in-assert#:¡¢¢¢ *,/var/www/html/AI-Stock/orchestrator/tools.py

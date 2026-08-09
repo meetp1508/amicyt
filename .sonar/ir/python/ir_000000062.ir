@@ -1,0 +1,43 @@
+
+""str
+
+2int
+
+	"company"str
+[R"Screener company URL -> slug: '/company/TATASTEEL/consolidated/' -> 'TATASTEEL'."str
+
+0int
+-1int
+
+1inturlC
+ C("†1
+/
+E E(+segs"?python-unknown?:Blist)
+'
+FQ F(U"
+__bool__*:BboolH&"$
+FQ F(U *FN F(P2FV F(Z"n*
+(
+F F( "
+builtinslen*:Bint*
+(
+F F(%"
+#binop >=#2>=:Bbool"
+F F(% "
+F F(]"$*
+F F(]"b"
+ 
+F* F(1	"#array-read#:*
+(
+F* F(>"
+#binop ==#2==:	
+Bbool
+F F(>"<*&"$
+F F(> *F F(2F? F(C"6"
+ 
+F F("#array-read#:
+F F(L"6"
+ 
+FD F(L"#array-read#:
+F F(L"$*
+F F(]*//var/www/html/AI-Stock/data_pipeline/resolve.py

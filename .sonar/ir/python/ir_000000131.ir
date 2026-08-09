@@ -1,0 +1,35 @@
+
+óç"Return a direct psycopg2 Postgres connection (for DDL / bulk work).
+
+    Uses the direct host db.<ref>.supabase.co (IPv6). If an IPv4-only path is ever
+    needed, switch to the session pooler host aws-0-<region>.pooler.supabase.com
+    with user postgres.<ref>.
+    "str
+5432int
+"db.{ref}.supabase.co"str
+	"SUPABASE_DB_PASSWORD"str
+
+"postgres"strconnect_timeout
+î î(/"à0
+.
+
+ù
+ ù(ref"
+	db.client_project_ref#
+!
+
+¢ ¢("#unknown-value#*
+(
+
+¢ ¢("#get-field# environ:$
+"
+
+¢ ¢(3
+"#array-read#:	K
+I
+
+û •("
+psycopg2connect:
+Bpsycopg2._psycopg.connection
+
+û •(*#/var/www/html/AI-Stock/db/client.py

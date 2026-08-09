@@ -43,7 +43,7 @@ def create_conversation(user_id: str, title: str = "New chat") -> str:
 def get_messages(conversation_id: str) -> list[dict[str, Any]]:
     """All messages in a conversation, chronological."""
     return (get_supabase_admin().table("messages")
-            .select("id,role,content,tools_called,interaction_id")
+            .select("id,role,content,tools_called,interaction_id,created_at")
             .eq("conversation_id", conversation_id)
             .order("created_at").execute().data or [])
 

@@ -1,0 +1,30 @@
+
+
+"date"str
+MD"Keep only sessions whose official close has settled (invariant 2)."strdfY Y($as_ofY& Y(B"q&
+$
+[ [("#get-field# empty:)
+'
+[ [("
+__bool__*:BboolH"
+[ [( *[ [("
+\ \("A)
+'
+] ]("
+__bool__*:BboolH"
+] ]( "‰!
+
+] ](."#unknown-value#R
+P
+] ](.cutoff"7
+data_pipeline.market_calendarlast_completed_session:
+] ](." *	cutoff"
+ 
+^ ^("#array-read#:
+*
+(
+^ ^(""
+#binop <=#2<=:	Bbool"
+ 
+^ ^(#"#array-read#:
+^ ^(#*5/var/www/html/AI-Stock/data_pipeline/ingest_prices.py

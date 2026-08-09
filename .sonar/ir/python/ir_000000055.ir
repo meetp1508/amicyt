@@ -1,0 +1,53 @@
+
+—«"The 'results are due' rider appended to every alert for a stock about to report.
+
+    master-plan-v4 Feature 2 says the system must never SILENTLY predict through an earnings date.
+    get_prediction has honoured that since v4; this path never did ‚Äî the nightly monitor would mail
+    a user "INFY is in a downtrend" the evening before INFY reports, which is precisely the moment a
+    technical read is worth least and precisely when a bare alert is most likely to be acted on.
+
+    Phrased "expected around", never asserted: Yahoo's earnings date is a consensus estimate, not an
+    exchange filing (ingest_events.py), and CLAUDE.md forbids stating a corporate-action date we
+    cannot stand behind.
+    "str
+h_" Note: an ex-dividend date falls on {e['date']} ({when}), which mechanically moves the price."str
+""str
+
+0int
+"days_away"str
+ùì" Note: results are expected around {e['date']} ({when}) ‚Äî an estimated date. A technical read carries less weight going into an earnings print."str
+
+
+1int
+"type"str
+
+"tomorrow"str
+
+"earnings"str
+#"in {e['days_away']} days"streventsN N(+"t)
+'
+Z Z("
+__bool__*:BboolH)
+'
+Z Z("#unaryop !#2!:Bbool"
+Z Z( *Z Z("
+[ [("ß%
+#
+\ \(e"#array-read#:"
+ 
+] ]('	"#array-read#:0
+.
+] ](,when"
+#binop <=#2<=:	
+Bbool&"$
+] ](, *] ](2]- ](1"
+] ](M"
+] ](M"à*when"
+ 
+^ ^("#array-read#:*
+(
+^ ^("
+#binop ==#2==:Bbool"
+^ ^( *^ ^("
+_ `(U"
+a b(*//var/www/html/AI-Stock/data_pipeline/monitor.py

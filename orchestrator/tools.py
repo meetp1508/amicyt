@@ -365,6 +365,15 @@ def get_fundamentals(symbol: str) -> dict[str, Any]:
 
 
 # --- value-investing.md · Tier 1: Graham's defensive screen ------------------
+def _is_fund_symbol(symbol: str) -> bool:
+    """True for an `MF:<amfi_code>` instruments.symbol — i.e. NOT something yfinance can price."""
+    try:
+        from data_pipeline.resolve_fund import amfi_code_from_symbol
+        return amfi_code_from_symbol(symbol) is not None
+    except Exception:
+        return str(symbol or "").upper().startswith("MF:")
+
+
 def _latest_close(sb, instrument_id: int, symbol: str) -> tuple[float | None, str | None]:
     """The latest cached close for a symbol, with the session it belongs to.
 
@@ -378,7 +387,11 @@ def _latest_close(sb, instrument_id: int, symbol: str) -> tuple[float | None, st
                 .order("date", desc=True).limit(1).execute().data)
 
     rows = read()
-    if not rows:
+    if not rows and not _is_fund_symbol(symbol):
+        # NEVER for a fund: ingest_symbol is the yfinance/exchange path, and a fund is priced by its
+        # AMFI NAV or not at all. `MF:133035` went out as `MF:133035.NS` and `MF:133035.BO`, two
+        # guaranteed 404s per uncached fund inside a 51-fund ranking (BUGS M18). Yahoo happens to
+        # 404 today, but the rule is the point: an exchange close is not a fund's NAV.
         try:
             ingest_symbol(symbol)                # prices — bounded to this one symbol
         except Exception:
@@ -921,6 +934,12 @@ def get_portfolio_overview(user_id: str | None = None) -> dict[str, Any]:
             "unrealized_pnl": round(value - invested, 2),
             "unrealized_pnl_pct": round((value / invested - 1) * 100, 2) if invested else None,
         }
+        # That position's OWN horizon/risk (M22), when the user set one. Present per ROW because
+        # they legitimately differ — a swing trade and a five-year hold in the same book must not be
+        # reviewed on one horizon. Absent means "follows their default", never "long-term".
+        for pref in ("horizon", "risk_tolerance"):
+            if h.get(pref):
+                entry[pref] = h[pref]
         # A mutual fund is itself a diversified basket — folding it into the single-stock HHI would
         # score a well-diversified fund as one concentrated position, the OPPOSITE of the truth. So
         # funds are valued into the P&L totals but held out of the concentration maths, and the
@@ -965,6 +984,17 @@ def get_portfolio_overview(user_id: str | None = None) -> dict[str, Any]:
                  "closes/NAVs (each dated in `price_as_of`) — not live prices. HHI is a 0-10000 "
                  "concentration score over DIRECTLY-HELD STOCKS only. Analysis only, not advice."),
     }
+
+    # Per-holding horizon/risk (M22): flag it explicitly, because reviewing a mixed book on one
+    # horizon is exactly the error the per-holding setting exists to prevent — and a row WITHOUT a
+    # horizon means "their default", not long-term.
+    with_prefs = [h["symbol"] for h in priced + funds if h.get("horizon") or h.get("risk_tolerance")]
+    if with_prefs:
+        out["preferences_note"] = (
+            f"{len(with_prefs)} holding(s) carry their OWN horizon/risk ({', '.join(with_prefs)}) — "
+            "judge each of those on its own horizon, never on one horizon for the whole book. A "
+            "holding with no `horizon`/`risk_tolerance` field follows the user's saved default; say "
+            "that rather than assuming a horizon for it.")
 
     # Funds (v6 §4): valued into the totals, reported separately, and DELIBERATELY excluded from the
     # single-stock concentration maths below — a diversified fund is not one concentrated bet.
@@ -1072,13 +1102,60 @@ def _annualise(from_nav: float, to_nav: float, span_years: float) -> float | Non
     return round(((to_nav / from_nav) ** (1 / span_years) - 1) * 100, 2)
 
 
+# Funds this PROCESS has already re-fetched at full depth. "Deepen once and retry" has to be
+# enforced by something; without this it was only ever a comment (BUGS H11).
+_DEEPENED_FUNDS: set[str] = set()
+
+
+def _should_deepen(sb, instrument_id: int, code: str, target_iso: str, latest_iso: str) -> bool:
+    """Could a full re-fetch actually reach back to `target_iso`? Usually NO — so ask before fetching.
+
+    A cached NAV window that starts after the target has two causes that look identical from the
+    database, and only ONE of them is fixable by fetching:
+
+      * the window is OUR cap — the fund was cached under the old 6-year HISTORY_CAP_DAYS and mfapi
+        holds more. A re-fetch genuinely deepens it. This is the case BUGS M15 added the retry for.
+      * the fund is simply YOUNGER than the horizon — a 2019 fund has no 7-year return, and never
+        will. Re-fetching returns byte-identical data.
+
+    The old code couldn't tell them apart and so refetched in BOTH, which meant every fund younger
+    than the requested horizon re-pulled its ENTIRE ~20-year NAV history (a fetch plus ~10 batched
+    upserts, 11-18s measured) on EVERY question, forever, to learn what it already knew. Across the
+    51-fund `suggest_funds` ranking that alone was minutes per turn (BUGS H11).
+
+    So deepen only when it can help, and at most once per fund per process.
+    """
+    if code in _DEEPENED_FUNDS:
+        return False                     # already tried — the history really does stop where it stops
+    _, earliest_iso = _nav_near(sb, instrument_id, earliest=True)
+    if not earliest_iso or earliest_iso <= target_iso:
+        return False                     # the cache already reaches back far enough
+    try:
+        span_days = (dt.date.fromisoformat(latest_iso)
+                     - dt.date.fromisoformat(earliest_iso)).days
+    except (TypeError, ValueError):
+        return False
+    from data_pipeline.ingest_funds import HISTORY_CAP_DAYS, _is_fresh
+    if span_days >= HISTORY_CAP_DAYS - 31:
+        return False                     # the window IS the current cap; a re-fetch returns the same
+    if _is_fresh(instrument_id):
+        return False                     # written under the current cap within FRESH_HOURS, so this
+                                         # short window is the fund's whole life, not a stale cap
+    _DEEPENED_FUNDS.add(code)
+    return True
+
+
 def _fund_return(sb, instrument_id: int, code: str, *, horizon: str | None = None,
-                 start: str | None = None, end: str | None = None) -> dict[str, Any] | None:
+                 start: str | None = None, end: str | None = None,
+                 allow_fetch: bool = True) -> dict[str, Any] | None:
     """A fund's return over `horizon` ('10y'/'since inception') or an explicit `start`..`end` range.
 
     Computed live from the cached NAV series — no new data source, checkable. Returns None if nothing
     was asked; otherwise a dict that is honest about what it could and could NOT compute (a fund
     younger than the horizon returns `available: False` with the real reason, never a guessed number).
+
+    `allow_fetch=False` forbids the deepen-and-retry re-fetch, so a caller working inside a
+    live-fetch budget gets a purely cache-priced answer (BUGS H10).
     """
     years: float | None = None
     inception = False
@@ -1104,11 +1181,10 @@ def _fund_return(sb, instrument_id: int, code: str, *, horizon: str | None = Non
 
     def _from(target_iso: str | None, earliest: bool):
         f_nav, f_date = _nav_near(sb, instrument_id, target_iso, earliest=earliest)
-        # If the cached window starts AFTER the target, the fund may simply have deeper history we
-        # haven't pulled (it was cached under the old 6y cap) — deepen once and retry.
-        if not earliest and target_iso is not None:
-            e_nav, e_date = _nav_near(sb, instrument_id, earliest=True)
-            if e_date and e_date > target_iso:
+        # The cached window starting AFTER the target has two very different causes, and only one
+        # of them is fixable by fetching (see _should_deepen).
+        if f_nav is None and allow_fetch and not earliest and target_iso is not None:
+            if _should_deepen(sb, instrument_id, code, target_iso, to_date):
                 try:
                     from data_pipeline.ingest_funds import ingest_fund
                     ingest_fund(code, force=True)
@@ -1315,8 +1391,22 @@ def get_fund_overview(scheme: str, horizon: str | None = None,
 MAX_SUGGEST_FUNDS = 10        # bound the display; the curated pool is small either way
 DEFAULT_SUGGEST_FUNDS = 5
 
+# A cross-category ranking prices the WHOLE curated pool (~51 funds) before it can name the top 5 —
+# truncating the candidate list first would return "the first five in file order", not the top five.
+# So the pool stays whole and the COST is bounded instead, two ways (BUGS H10):
+#   * the per-fund work is I/O (a few PostgREST round-trips, sometimes an mfapi fetch), so it runs on
+#     a small thread pool rather than 51 times in series;
+#   * only funds with NO cached NAV at all can force a live fetch, and at most this many per call.
+#     A fund that is merely a day STALE is priced from cache — a day-old NAV cannot move a 7-year
+#     CAGR, and skipping it would silently drop a real candidate from the ranking.
+# The nightly pre-warm (ingest_prices.refresh_cached_symbols) keeps the pool cached, so the steady
+# state is zero live fetches.
+FUND_FETCH_WORKERS = 8
+MAX_COLD_FUND_FETCHES = 12
 
-def _fund_card(scheme: str, horizon: str | None = None) -> dict[str, Any] | None:
+
+def _fund_card(scheme: str, horizon: str | None = None, *, allow_fetch: bool = True,
+               instrument_id: int | None = None) -> dict[str, Any] | None:
     """Compact facts for ONE curated fund (name, category, plan, NAV, CAGRs), or None.
 
     Reuses resolve_fund + ingest_fund + fund_details exactly like get_fund_overview, but WITHOUT the
@@ -1326,6 +1416,10 @@ def _fund_card(scheme: str, horizon: str | None = None) -> dict[str, Any] | None
 
     `horizon` (e.g. '10y', 'since inception') additionally computes that span's return on the card so
     a ranking can order by ANY horizon, not only the precomputed 1y/3y/5y (BUGS M15).
+
+    `allow_fetch=False` prices the fund from the CACHE only and returns None if it has none — the
+    live-fetch budget a batch ranking spends its network on (BUGS H10). `instrument_id`, when the
+    caller already resolved it in a batch, saves the per-fund lookup that budget was meant to avoid.
     """
     from data_pipeline import resolve_fund as rf
     from data_pipeline.ingest_funds import ingest_fund
@@ -1334,7 +1428,10 @@ def _fund_card(scheme: str, horizon: str | None = None) -> dict[str, Any] | None
     if not resolved or resolved.get("ambiguous"):
         return None
     code = resolved["amfi_code"]
-    instrument_id = ingest_fund(code)
+    if allow_fetch:
+        instrument_id = ingest_fund(code)
+    elif instrument_id is None:
+        instrument_id = get_instrument_id(rf.symbol_for_code(code))
     if instrument_id is None:
         return None
 
@@ -1412,17 +1509,96 @@ _PORTFOLIO_DISCLAIMER = (
 )
 
 
+def _cached_fund_ids(codes: list[str]) -> dict[str, int]:
+    """{amfi_code: instrument_id} for the codes already in `instruments` — ONE batched round-trip.
+
+    Asking per fund (get_instrument_id × 51) is what made the ranking's *cheap* half slow too.
+    """
+    from data_pipeline import resolve_fund as rf
+
+    symbols = {rf.symbol_for_code(c): c for c in codes}
+    found: dict[str, int] = {}
+    keys = list(symbols)
+    try:
+        for i in range(0, len(keys), 200):
+            rows = (get_supabase().table("instruments").select("id,symbol")
+                    .in_("symbol", keys[i:i + 200]).execute().data or [])
+            for r in rows:
+                code = symbols.get(r.get("symbol"))
+                if code:
+                    found[code] = r["id"]
+    except Exception:
+        return {}
+    return found
+
+
 def _collect_cards(pairs: list[tuple[str, str]], horizon: str | None,
-                   limit: int) -> list[dict[str, Any]]:
-    """Fetch compact cards for (code, display_name) seeds, cache-first. Bounded by the seed list."""
-    cards: list[dict[str, Any]] = []
-    for code, display_name in pairs:
-        card = _fund_card(code, horizon=horizon)   # a bare AMFI code resolves directly, never ambiguous
-        if card:
-            if not card.get("scheme_name"):        # un-migrated DB has no fund_details name — fall back
-                card["scheme_name"] = display_name
-            cards.append(card)
-    return cards
+                   limit: int) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Compact cards for (code, display_name) seeds, cache-first. Returns (cards, coverage).
+
+    The whole seed list is priced — a ranking that dropped candidates to save time would answer a
+    different question ("the best of the ones that happened to be cached"). What is bounded instead
+    is the NETWORK: cached funds are priced from cache, and only funds with no cached NAV at all can
+    spend the per-call live-fetch budget. `coverage` reports what that cost the answer, so the caller
+    can say so out loud rather than quietly ranking a subset (BUGS H10).
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    seeds = list(pairs)
+    cached = _cached_fund_ids([c for c, _ in seeds])
+    budget = MAX_COLD_FUND_FETCHES
+    plan: list[tuple[str, str, bool]] = []          # (code, display_name, allow_fetch)
+    skipped = 0
+    for code, display_name in seeds:
+        if code in cached:
+            plan.append((code, display_name, False))
+        elif budget > 0:
+            budget -= 1
+            plan.append((code, display_name, True))
+        else:
+            skipped += 1
+
+    def _one(item: tuple[str, str, bool]) -> dict[str, Any] | None:
+        code, display_name, allow_fetch = item
+        try:   # a single fund's feed hiccup must never take down the whole ranking
+            card = _fund_card(code, horizon=horizon, allow_fetch=allow_fetch,
+                              instrument_id=cached.get(code))
+        except Exception as e:
+            print(f"[suggest_funds] {code}: {e}")   # never silent — a swallowed error here just
+            return None                            # shortens the pool, which `coverage` reports
+        if card and not card.get("scheme_name"):   # un-migrated DB has no fund_details name
+            card["scheme_name"] = display_name
+        return card
+
+    if plan:
+        with ThreadPoolExecutor(max_workers=min(FUND_FETCH_WORKERS, len(plan))) as pool:
+            results = list(pool.map(_one, plan))   # ordered, so a tie keeps the curated seed order
+    else:
+        results = []
+
+    cards = [c for c in results if c]
+    coverage = {"candidates": len(seeds), "priced": len(cards),
+                "not_priced": len(seeds) - len(cards), "awaiting_cache": skipped}
+    return cards, coverage
+
+
+def _note_coverage(out: dict[str, Any], coverage: dict[str, int]) -> None:
+    """Stamp how much of the candidate pool was actually priced — and SAY SO when it wasn't all of it.
+
+    A ranking is only as honest as the pool it ranked. If some candidates couldn't be priced this
+    call (no cached NAV and the live-fetch budget spent, or a feed hiccup), the result is "the best
+    of the ones we could price", and the payload has to admit that rather than present a top-5 as if
+    it came from the whole list — the same rule scan_market's `events_note` follows for a partially
+    cached calendar.
+    """
+    out["coverage"] = coverage
+    if coverage.get("not_priced"):
+        out["coverage_note"] = (
+            f"Ranked {coverage['priced']} of {coverage['candidates']} curated candidates — "
+            f"{coverage['not_priced']} could not be priced on this call (not cached yet). "
+            "Say so: this is the best of what could be priced, not the whole curated list. "
+            "Asking again shortly will cover more as the cache fills."
+        )
 
 
 def suggest_funds(category: str | None = None, limit: int = DEFAULT_SUGGEST_FUNDS,
@@ -1455,14 +1631,15 @@ def suggest_funds(category: str | None = None, limit: int = DEFAULT_SUGGEST_FUND
     if mode == "portfolio":
         overview = get_portfolio_overview(user_id=user_id) if user_id else None
         primary, others, gap_basis = fu.categories_for_portfolio(overview)
-        cards = _sort_by_return(_collect_cards(fu.CURATED_FUNDS.get(primary, []), None, limit))
-        shortlist = cards[:limit]
+        raw, coverage = _collect_cards(fu.CURATED_FUNDS.get(primary, []), None, limit)
+        shortlist = _sort_by_return(raw)[:limit]
         out: dict[str, Any] = {
             "mode": "portfolio", "category": primary, "basis": gap_basis,
             "ordered_by": "past 5-year CAGR (funds without a full 5-year history last)",
             "count": len(shortlist), "funds": shortlist, "also_consider": others or None,
             "source": "AMFI / mfapi.in", "currency": "INR", "disclaimer": _PORTFOLIO_DISCLAIMER,
         }
+        _note_coverage(out, coverage)
         if not shortlist:
             out["error"] = "could not fetch NAV data for any fund in this category right now"
         return out
@@ -1471,22 +1648,23 @@ def suggest_funds(category: str | None = None, limit: int = DEFAULT_SUGGEST_FUND
     horizon_label = _years_label(_horizon_years(horizon)) if _horizon_years(horizon or "") \
         else ("since-inception" if horizon else "5-year")
     if category:
-        primary = fu.resolve_category(category)
-        if primary is None:
+        # resolve_scope, not resolve_category: "equity" / "all" name a BREADTH, not one of the eight
+        # curated categories, and answering those with "not a category I keep a list for" was a
+        # refusal of a perfectly answerable question (BUGS M16).
+        primary, pairs, scope = fu.resolve_scope(category)
+        if pairs is None:
             return {"query": category,
                     "error": f"'{category}' isn't a fund category I keep a curated list for",
                     "known_categories": fu.category_names(),
                     "next_step": ("Ask which of the known categories the user wants, or — if they "
                                   "named a specific fund — call get_fund_overview with that name.")}
-        pairs = fu.CURATED_FUNDS.get(primary, [])
-        scope = f"curated {primary} funds"
     else:
         primary = None
         pairs = [(code, name) for code, name, _cat in fu.all_curated()]
         scope = "curated funds across all categories"
 
-    cards = _sort_by_return(_collect_cards(pairs, horizon, limit))
-    shortlist = cards[:limit]
+    raw, coverage = _collect_cards(pairs, horizon, limit)
+    shortlist = _sort_by_return(raw)[:limit]
 
     out = {
         "mode": "returns",
@@ -1504,6 +1682,7 @@ def suggest_funds(category: str | None = None, limit: int = DEFAULT_SUGGEST_FUND
         "currency": "INR",
         "disclaimer": _returns_disclaimer(horizon_label),
     }
+    _note_coverage(out, coverage)
     if not shortlist:
         out["error"] = "could not fetch NAV data for these funds right now"
         out["next_step"] = "Tell the user fund data is temporarily unavailable; try again shortly."
@@ -2153,10 +2332,12 @@ ACTIVE_DECLARATIONS = [
             properties={
                 "category": types.Schema(
                     type=types.Type.STRING,
-                    description=("Optional fund category in the user's words, e.g. 'flexi cap', "
-                                 "'index', 'tax saver', 'mid cap', 'small cap'. OMIT to rank across "
-                                 "ALL categories (returns mode) or to derive a diversifying category "
-                                 "(portfolio mode)."),
+                    description=("Fund category IN THE USER'S OWN WORDS — pass what they typed, "
+                                 "don't map it to a category name yourself. Handles a specific "
+                                 "category ('flexi cap', 'index', 'tax saver', 'mid cap', 'small "
+                                 "cap') AND a breadth ('equity' → ranks across all equity "
+                                 "categories, 'all'/'any' → everything). OMIT only when the user "
+                                 "named no scope at all, or in portfolio mode."),
                 ),
                 "horizon": types.Schema(
                     type=types.Type.STRING,

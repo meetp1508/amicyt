@@ -1,0 +1,537 @@
+
+"Æ"tata motors commercial"str
+"tata consultancy"str
+b"airtel"str
+"INFY"str
+/"ICICIBANK"str
+∏"bajaj finance"str
+À	"HCLTECH"str
+
+"reliance"str
+Y"l&t"str
+ö"sun pharma"str
+ﬁ"{s} 6-month outlook"str
+!Ô"Explain the P/E ratio"str
+l"hul"str
+N"tata steel"str
+ô"SUNPHARMA"str
+ê"axis bank"str
+F"itc"str
+)‡"How has {s} performed lately?"str
+c"bharti"str
+*Ù "What is a good dividend yield?"str
+W"LT"str
+¬"kotak"str
+"tcs"str
+="state bank"str
+}
+"ADANIENT"str
+X"larsen"str
+u"WIPRO"str
+,Û""Large-caps vs mid-caps right now"str
+√"kotakbank"str
+Ø"tmcv"str
+£"TMPV"str
+
+"adanient"str
+k"HINDUNILVR"str
+É3int
+	"infosys"str
+&Ì"Nifty 50 outlook this week"str
+à"maruti"str
+'ﬂ"What are {s}'s P/E and ROE?"str
+õ"sunpharma"str
+1"icicibank"str
+ë
+"axisbank"str
+a"BHARTIARTL"str
+*Ò "Which sectors look strong now?"str
+∑"BAJFINANCE"str
+(›"{s} valuation vs its history"str
+O"tatasteel"str
+Õ	"hcltech"str
+~"adani enterprises"str
+0"icici bank"str
+M"TATASTEEL"str
+E"ITC"str
+* "ROCE vs ROE ‚Äî what's better?"str
+Ú"How do I read RSI?"str
+è
+"AXISBANK"str
+;"SBIN"str
+"TCS"str
+NoneNoneType
+á"MARUTI"str
+¥™"Starter suggestion chips for the empty state ‚Äî the "right way" chatbots do it.
+
+Shown only before a chat starts (the frontend hides them on the first message). Personalized
+for signed-in users from the stock symbols in their recent chats; a curated market pool covers
+new/anonymous users. Every chip is templated from `{symbol} √ó {market-intent}` or the market
+topic pool, so a suggestion is **always** stock-market related by construction ‚Äî never free text.
+Zero LLM cost, instant, and it varies per load (light randomisation) so it feels fresh.
+"str
+
+0int
+•"tmpv"str
+≠"TMCV"str
+2"icici"str
+π"bajfinance"str
+"ril"str
+%·"Bull vs bear case for {s}"str
+€"Latest news on {s}"str
+
+"RELIANCE"str
+"infy"str
+'
+"hdfcbank"str
+#‹"Is {s} a buy right now?"str
+Ã
+"hcl tech"str
+&"hdfc bank"str
+<"sbi"str
+!§"tata motors passenger"str
+Œ"hcl"str
+v"wipro"str
+m"hindustan unilever"str
+%
+"HDFCBANK"str
+%Ó"Today's top Nifty gainers"str
+¡"KOTAKBANK"str	list"ı>-
++
+
+ 
+("annotations"?python-unknown?+
+)
+ (	lru_cache"?python-unknown?.
+,
+! *(_ALIASES"#new-object#Bdict'
+%
+ (#"#unknown-value#Blist&
+$
+ (#
+"
+#is-exact#:	Bbool
+
+ (#"
+#assume#:
+8
+6
+ (#"#set-field# __collection_size:Bint&
+$
+ (#"#array-add-last#:&
+$
+ (#"#array-add-last#: 
+
+ (#"	#map-set#:'
+%
+ (&"#unknown-value#Blist&
+$
+ (&"
+#is-exact#:	Bbool
+
+ (&"
+#assume#:8
+6
+ (&"#set-field# __collection_size:Bint&
+$
+ (&"#array-add-last#:&
+$
+ (&"#array-add-last#: 
+
+ (&"	#map-set#:'
+%
+ ("#unknown-value#Blist&
+$
+ ("
+#is-exact#:	Bbool
+
+ ( "
+#assume#:8
+6
+ (!"#set-field# __collection_size:Bint&
+$
+ (""#array-add-last#:&
+$
+ (#"#array-add-last#: 
+
+ ($"	#map-set#:'
+%
+ ()("#unknown-value#Blist&
+$
+ ())"
+#is-exact#:(	Bbool
+
+ ()*"
+#assume#:)8
+6
+ ()+"#set-field# __collection_size:(Bint&
+$
+ (),"#array-add-last#:(&&
+$
+ ()-"#array-add-last#:(' 
+
+ ()."	#map-set#:%('
+%
+ (53"#unknown-value#Blist&
+$
+ (54"
+#is-exact#:3	Bbool
+
+ (55"
+#assume#:48
+6
+ (56"#set-field# __collection_size:3Bint&
+$
+ (57"#array-add-last#:30&
+$
+ (58"#array-add-last#:31&
+$
+ (59"#array-add-last#:32 
+
+ (5:"	#map-set#:/3'
+%
+ (!>"#unknown-value#Blist&
+$
+ (!?"
+#is-exact#:>	Bbool
+
+ (!@"
+#assume#:?8
+6
+ (!A"#set-field# __collection_size:>Bint&
+$
+ (!B"#array-add-last#:><&
+$
+ (!C"#array-add-last#:>= 
+
+ (!D"	#map-set#:;>'
+%
+ (G"#unknown-value#Blist&
+$
+ (H"
+#is-exact#:G	Bbool
+
+ (I"
+#assume#:H8
+6
+ (J"#set-field# __collection_size:GBint&
+$
+ (K"#array-add-last#:GF 
+
+ (L"	#map-set#:EG'
+%
+ (,P"#unknown-value#Blist&
+$
+ (,Q"
+#is-exact#:P	Bbool
+
+ (,R"
+#assume#:Q8
+6
+ (,S"#set-field# __collection_size:PBint&
+$
+ (,T"#array-add-last#:PN&
+$
+ (,U"#array-add-last#:PO 
+
+ (,V"	#map-set#:MP'
+%
+
+ (Z"#unknown-value#Blist&
+$
+
+ (["
+#is-exact#:Z	Bbool
+
+
+ (\"
+#assume#:[8
+6
+
+ (]"#set-field# __collection_size:ZBint&
+$
+
+ (^"#array-add-last#:ZX&
+$
+
+ (_"#array-add-last#:ZY 
+
+ (`"	#map-set#:WZ'
+%
+ (&d"#unknown-value#Blist&
+$
+ (&e"
+#is-exact#:d	Bbool
+
+ (&f"
+#assume#:e8
+6
+ (&g"#set-field# __collection_size:dBint&
+$
+ (&h"#array-add-last#:db&
+$
+ (&i"#array-add-last#:dc 
+
+ (&j"	#map-set#:ad'
+%
+ (/n"#unknown-value#Blist&
+$
+ (/o"
+#is-exact#:n	Bbool
+
+ (/p"
+#assume#:o8
+6
+ (/q"#set-field# __collection_size:nBint&
+$
+ (/r"#array-add-last#:nl&
+$
+ (/s"#array-add-last#:nm 
+
+ (/t"	#map-set#:kn'
+%
+ (w"#unknown-value#Blist&
+$
+ (x"
+#is-exact#:w	Bbool
+
+ (y"
+#assume#:x8
+6
+ (z"#set-field# __collection_size:wBint&
+$
+ ({"#array-add-last#:wv 
+
+ (|"	#map-set#:uw(
+&
+ (1Ä"#unknown-value#Blist(
+&
+ (1Å"
+#is-exact#:Ä	Bbool
+
+ (1Ç"
+#assume#:Å:
+8
+ (1É"#set-field# __collection_size:ÄBint(
+&
+ (1Ñ"#array-add-last#:Ä~(
+&
+ (1Ö"#array-add-last#:Ä"
+ 
+ (1Ü"	#map-set#:}Ä(
+&
+ (â"#unknown-value#Blist(
+&
+ (ä"
+#is-exact#:â	Bbool
+
+ (ã"
+#assume#:ä:
+8
+ (å"#set-field# __collection_size:âBint)
+'
+ (ç"#array-add-last#:âà#
+!
+ (é"	#map-set#:áâ(
+&
+   ()í"#unknown-value#Blist(
+&
+   ()ì"
+#is-exact#:í	Bbool
+
+   ()î"
+#assume#:ì:
+8
+   ()ï"#set-field# __collection_size:íBint)
+'
+   ()ñ"#array-add-last#:íê)
+'
+   ()ó"#array-add-last#:íë#
+!
+   ()ò"	#map-set#:èí(
+&
+! !(,ú"#unknown-value#Blist(
+&
+! !(,ù"
+#is-exact#:ú	Bbool
+
+! !(,û"
+#assume#:ù:
+8
+! !(,ü"#set-field# __collection_size:úBint)
+'
+! !(,†"#array-add-last#:úö)
+'
+! !(,°"#array-add-last#:úõ#
+!
+! !(,¢"	#map-set#:ôú(
+&
+% %(-¶"#unknown-value#Blist(
+&
+% %(-ß"
+#is-exact#:¶	Bbool
+
+% %(-®"
+#assume#:ß:
+8
+% %(-©"#set-field# __collection_size:¶Bint)
+'
+% %(-™"#array-add-last#:¶§)
+'
+% %(-´"#array-add-last#:¶•#
+!
+% %(-¨"	#map-set#:£¶(
+&
+& &(.∞"#unknown-value#Blist(
+&
+& &(.±"
+#is-exact#:∞	Bbool
+
+& &(.≤"
+#assume#:±:
+8
+& &(.≥"#set-field# __collection_size:∞Bint)
+'
+& &(.¥"#array-add-last#:∞Æ)
+'
+& &(.µ"#array-add-last#:∞Ø#
+!
+& &(.∂"	#map-set#:≠∞(
+&
+' '(1∫"#unknown-value#Blist(
+&
+' '(1ª"
+#is-exact#:∫	Bbool
+
+' '(1º"
+#assume#:ª:
+8
+' '(1Ω"#set-field# __collection_size:∫Bint)
+'
+' '(1æ"#array-add-last#:∫∏)
+'
+' '(1ø"#array-add-last#:∫π#
+!
+' '(1¿"	#map-set#:∑∫(
+&
+( (('ƒ"#unknown-value#Blist(
+&
+( (('≈"
+#is-exact#:ƒ	Bbool
+
+( (('∆"
+#assume#:≈:
+8
+( (('«"#set-field# __collection_size:ƒBint)
+'
+( (('»"#array-add-last#:ƒ¬)
+'
+( (('…"#array-add-last#:ƒ√#
+!
+( ((' "	#map-set#:¡ƒ(
+&
+) )(-œ"#unknown-value#Blist(
+&
+) )(-–"
+#is-exact#:œ	Bbool
+
+) )(-—"
+#assume#:–:
+8
+) )(-“"#set-field# __collection_size:œBint)
+'
+) )(-”"#array-add-last#:œÃ)
+'
+) )(-‘"#array-add-last#:œÕ)
+'
+) )(-’"#array-add-last#:œŒ#
+!
+) )(-÷"	#map-set#:Àœ%
+#
+, >◊%closure"#new-object#)
+'
+, >ÿ"#set-field# lru_cache:◊(
+&
+, >Ÿ"#set-field# _ALIASES:◊)
+'
+, >⁄"?python-partial-apply?:◊;
+9
+> F(‚_SYMBOL_TEMPLATES"#unknown-value#Blist(
+&
+> F(„"
+#is-exact#:‚	Bbool
+
+> F(‰"
+#assume#:„:
+8
+> F(Â"#set-field# __collection_size:‚Bint)
+'
+> F(Ê"#array-add-last#:‚€)
+'
+> F(Á"#array-add-last#:‚‹)
+'
+> F(Ë"#array-add-last#:‚›)
+'
+> F(È"#array-add-last#:‚ﬁ)
+'
+> F(Í"#array-add-last#:‚ﬂ)
+'
+> F(Î"#array-add-last#:‚‡)
+'
+> F(Ï"#array-add-last#:‚·5
+3
+H Q(ı_TOPIC_POOL"#unknown-value#Blist(
+&
+H Q(ˆ"
+#is-exact#:ı	Bbool
+
+H Q(˜"
+#assume#:ˆ:
+8
+H Q(¯"#set-field# __collection_size:ıBint)
+'
+H Q(˘"#array-add-last#:ıÌ)
+'
+H Q(˙"#array-add-last#:ıÓ)
+'
+H Q(˚"#array-add-last#:ıÔ)
+'
+H Q(¸"#array-add-last#:ı)
+'
+H Q(˝"#array-add-last#:ıÒ)
+'
+H Q(˛"#array-add-last#:ıÚ)
+'
+H Q(ˇ"#array-add-last#:ıÛ)
+'
+H Q(Ä"#array-add-last#:ıÙC
+A
+T T($Å"
+dictkeys* :B_collections_abc.dict_keysH=
+;
+T T(%Ç_SEED_SYMBOLS"
+builtinslist*:ÅBlist"
+ 
+V V(Ñ_N"#id#:ÉBint%
+#
+Y uÖ%closure"#new-object#(
+&
+Y uÜ"#set-field# _ALIASES:Ö)
+'
+Y uá"?python-partial-apply?:Ö%
+#
+u yà%closure"#new-object#2
+0
+u yâ"#set-field# _SYMBOL_TEMPLATES:à‚)
+'
+u yä"?python-partial-apply?:à&
+$
+y °ã%closure"#new-object#-
++
+y °å"#set-field# _TOPIC_POOL:ãı$
+"
+y °ç"#set-field# _N:ãÑ/
+-
+y °é"#set-field# _SEED_SYMBOLS:ãÇ*
+(
+y °è"?python-partial-apply?:ã *-/var/www/html/AI-Stock/backend/suggestions.py

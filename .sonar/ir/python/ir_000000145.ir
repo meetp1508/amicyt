@@ -1,0 +1,85 @@
+
+Â€"The stocks a chat is ABOUT, best first. Allowlist-only; may be empty.
+
+    Three sources, in descending order of trust:
+
+    1. `symbols` ‚Äî what the TOOLS actually fetched (model.py records the resolved symbol on the
+       trace). Ground truth: the pipeline already turned "hcl tech" into HCLTECH.
+    2. The user's own words ‚Äî an uppercase ticker, or a company name spelled out.
+    3. The answer's prose, but ONLY for a symbol the question is anchored on. This is the one that
+       bit us: asked "good time to buy hcl tech?", the answer wrote "HCL Tech" (with a space, so
+       no ticker to find) while naming TCS once as a peer ‚Äî and the chat got titled "TCS: buy or
+       wait?". Naming the wrong company is the worst outcome there is (CLAUDE.md), so an
+       unanchored peer is now discarded and the chat keeps a generic title instead.
+    "struser_msg{ {(answer{ {(/symbols{1 {(J"π#
+!
+
+ñ ñ(I"#unknown-value#=
+;
+
+â â(known"$
+orchestrator.memoryknown_symbols*
+(
+
+ã è(%closure"#new-object#)
+'
+
+ã è("#set-field# known:-
++
+
+ã è("?python-partial-apply?:+
+)
+
+è è(	"
+__bool__*:BboolH "
+
+è è(	 *
+è è("C-
++
+
+ê ê(L
+"?python-unknown?:Blist
+
+ê ê(L
+"Ô=
+;
+
+í# í(4"(
+orchestrator.titles._subjectstickers:.
+,
+
+í í(5"
+dictfromkeys*:Bdict9
+7
+
+í í(6	from_user"
+builtinslist*:Blist+
+)
+
+í í(6"
+__bool__*:BboolH"
+
+í í(6 "WA
+?
+
+í: í(T	from_user" 
+orchestrator.titles	_named_in:
+
+í í(T"n*	from_user+
+)
+
+ì ì("
+__bool__*:BboolH "
+
+ì ì( *
+ì ì("
+
+î î("|6
+4
+
+ñ ñ(Iranked"?python-unknown?:Blist.
+,
+
+ó ó(E"?python-unknown?:Blist
+
+ó ó(E*-/var/www/html/AI-Stock/orchestrator/titles.py

@@ -1,0 +1,73 @@
+
+üò"Rank a plan for the default pick: Direct beats Regular, Growth beats IDCW.
+
+    Direct-Growth is the lowest-cost, no-payout share class â€” the sensible default to QUOTE, with
+    the others offered alongside. Higher tuple sorts first.
+    "str
+
+2int
+
+0int
+
+1int
+	"Direct"str
+"Growth"strscheme_name
+Ğ Ğ(%	tuple"A
+?
+
+Ö Ö((plan"&
+data_pipeline.resolve_fund_plan_of:.
+,
+
+Ö Ö((plan"#python-unpack#:0
+.
+
+Ö Ö((option"#python-unpack#:,
+*
+
+× ×(!
+"
+#binop ==#2==:	Bbool,"*
+
+× ×(!
+ *
+× ×(2
+×" ×(&"
+
+× ×(("
+
+× ×(("p*,
+*
+
+×/ ×(A"
+#binop ==#2==:Bbool,"*
+
+×/ ×(A *
+×, ×(.2
+×B ×(F"
+
+×* ×(H"
+
+×* ×(H"­**
+(
+
+× ×(I"#unknown-value#Btuple(
+&
+
+× ×(I"
+#is-exact#:Bbool
+
+
+× ×(I"
+#assume#::
+8
+
+× ×(I"#set-field# __collection_size:Bint(
+&
+
+× ×(I"#array-add-last#:(
+&
+
+× ×(I"#array-add-last#:
+
+× ×(I*4/var/www/html/AI-Stock/data_pipeline/resolve_fund.py

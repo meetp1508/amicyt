@@ -1,0 +1,15 @@
+
+"{symbol} stock"str
+M	D"https://news.google.com/rss/search?q={q}&hl=en-IN&gl=IN&ceid=IN:en"str
+JA"Google News RSS search URL biased toward Indian stock coverage."str
+!"{term} share price NSE"strsymbol: :(name: :(%"Z0
+.
+< <(!term"
+#binop !=#2!=:Bbool&"$
+< <(! *< <(2<" <(&"
+< <(8"
+< <(8"\*term0
+.
+= =(5q"
+urllib.parsequote:Bstr
+> >(P	*3/var/www/html/AI-Stock/data_pipeline/ingest_news.py

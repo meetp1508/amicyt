@@ -40,6 +40,21 @@ MAX_RETRIES_429 = 2       # free-tier rate-limit retries before giving up (bound
 DEFAULT_RETRY_WAIT = 6.0  # seconds, used when the API doesn't suggest a retryDelay
 RATE_LIMIT_MAX_WAIT = 20  # never sleep longer than this on a single 429 (avoid long hangs)
 
+# What the USER sees when the daily quota is gone. It used to read "Switch GEMINI_MODEL in .env to
+# another model ... or enable billing" — instructions for whoever deploys the app, shown to whoever
+# is using it. With ~20 free calls/day per model at 2-5 calls a question, a visitor reaches this
+# after roughly five questions, so it is a routine screen, not an edge case: it has to say what
+# happened and what the reader can do, in that reader's terms. The operator's version of the same
+# event goes to stderr, where the operator actually is.
+QUOTA_MESSAGE = (
+    "⚠️ I've reached today's limit with the AI service that powers me, so I can't run another "
+    "analysis right now. The limit resets each day — please try again later. Nothing you asked "
+    "was lost, and none of the market data you've already seen is affected.")
+QUOTA_OPERATOR_HINT = (
+    f"Gemini free-tier daily quota exhausted for {MODEL_NAME}. Switch GEMINI_MODEL in .env to a "
+    f"model with a larger free allowance (e.g. gemini-2.5-flash-lite), wait for the daily reset, "
+    f"or enable billing.")
+
 # The system prompt lives in orchestrator/system_prompt.md so it's easy to edit without
 # touching code (no Python-string escaping). Edit that file; restart to pick up changes.
 _PROMPT_PATH = Path(__file__).resolve().parent / "system_prompt.md"
@@ -409,11 +424,8 @@ def ask_events(user_input: str, history: list[dict] | None = None,
                 ))
     except genai_errors.ClientError as e:
         if e.code == 429:
-            return _done(
-                "⚠️ Hit the Gemini free-tier daily limit for this model (the free tier is "
-                "only ~20 requests/day per model, and each question uses a few). Switch "
-                "GEMINI_MODEL in .env to another model (e.g. gemini-2.5-flash-lite), wait "
-                "for the daily reset, or enable billing for smoother use.")
+            print(f"⚠️ {QUOTA_OPERATOR_HINT}", file=sys.stderr)
+            return _done(QUOTA_MESSAGE)
         raise
     except genai_errors.ServerError:
         return _done("⚠️ The Gemini model is temporarily busy (high demand). Please try again in "

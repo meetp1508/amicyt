@@ -11,11 +11,95 @@ Two access paths:
 from __future__ import annotations
 
 import os
+import time
 from functools import lru_cache
 
 from dotenv import load_dotenv
 
 load_dotenv()
+
+
+# --- transport: survive a recycled connection -------------------------------
+# postgrest-py builds its httpx session with http2=True and the library default keepalive, and it
+# retries only on a 503/520 *response* (send_with_retry) — never on a transport error. So when
+# Supabase's edge closed a pooled connection that we then tried to reuse, httpx raised
+# `RemoteProtocolError: Server disconnected` straight out of `.execute()`. That surfaced as a 500 on
+# GET /alerts (db/alerts.py has no try/except, correctly — an empty bell would be a silent lie) and,
+# under the concurrent fund ranking, as dropped fund_details upserts that left funds displaying
+# their placeholder names. It is one mechanism, so it is fixed in one place. (BUGS M17.)
+#
+# Two changes, both aimed at the idle-connection race rather than its symptoms:
+#   * HTTP/1.1 with a short keepalive_expiry, so an idle socket is discarded by US before the server
+#     silently closes it. HTTP/2's GOAWAY-on-idle is what produced the httpcore/_sync/http2.py
+#     traceback; we multiplex nothing, so h2 buys this app nothing to begin with.
+#   * one bounded retry for requests that are safe to repeat.
+_KEEPALIVE_EXPIRY_S = 5.0     # well under any edge/proxy idle timeout
+_RETRY_DELAYS_S = (0.15, 0.4)
+
+
+def is_safe_to_retry(method: str, exc: Exception) -> bool:
+    """Can this failed request be repeated without risking a duplicate write?
+
+    GET/HEAD are idempotent, so a dropped read is always safe. Everything else is safe ONLY when the
+    connection was never established (ConnectError/ConnectTimeout) — then the write provably never
+    reached Postgres. A POST that died *after* being sent is NOT retried: repeating it could
+    duplicate an interaction_log insert, which is a worse outcome than surfacing the error.
+    """
+    import httpx
+
+    if not isinstance(exc, (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError,
+                            httpx.ConnectError, httpx.ConnectTimeout)):
+        return False
+    return (method.upper() in ("GET", "HEAD")
+            or isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)))
+
+
+def _retrying_transport_class():
+    import httpx
+
+    class _RetryingTransport(httpx.HTTPTransport):
+        """Retries a dropped connection when `is_safe_to_retry` says repeating is safe."""
+
+        def _send_once(self, request):
+            """The single seam between the retry policy and the socket — overridden in tests."""
+            return httpx.HTTPTransport.handle_request(self, request)
+
+        def handle_request(self, request):
+            for delay in (*_RETRY_DELAYS_S, None):
+                try:
+                    return self._send_once(request)
+                except Exception as exc:
+                    if delay is None or not is_safe_to_retry(request.method, exc):
+                        raise
+                    time.sleep(delay)
+
+    return _RetryingTransport
+
+
+def _retryable_transport():
+    import httpx
+
+    return _retrying_transport_class()(
+        limits=httpx.Limits(keepalive_expiry=_KEEPALIVE_EXPIRY_S))
+
+
+def _httpx_client():
+    """A fresh httpx.Client for ONE supabase client (never shared — headers are per-client)."""
+    import httpx
+
+    return httpx.Client(transport=_retryable_transport(), http2=False, follow_redirects=True,
+                        timeout=httpx.Timeout(30.0, connect=10.0),
+                        limits=httpx.Limits(keepalive_expiry=_KEEPALIVE_EXPIRY_S))
+
+
+def _client_options():
+    """ClientOptions carrying our transport, or None if this supabase-py predates httpx_client."""
+    try:
+        from supabase.lib.client_options import SyncClientOptions
+
+        return SyncClientOptions(httpx_client=_httpx_client())
+    except Exception:      # older supabase-py — fall back to its stock session
+        return None
 
 
 @lru_cache(maxsize=1)
@@ -31,7 +115,8 @@ def get_supabase():
     key = os.environ.get("SUPABASE_KEY")
     if not url or not key:
         raise RuntimeError("SUPABASE_URL / SUPABASE_KEY missing — fill them in .env")
-    return create_client(url, key)
+    options = _client_options()
+    return create_client(url, key, options) if options else create_client(url, key)
 
 
 @lru_cache(maxsize=1)
@@ -50,7 +135,8 @@ def get_supabase_admin():
         raise RuntimeError(
             "SUPABASE_SERVICE_KEY missing — add the service_role key to .env for saved chats "
             "(Supabase → Project Settings → API → service_role).")
-    return create_client(url, key)
+    options = _client_options()
+    return create_client(url, key, options) if options else create_client(url, key)
 
 
 def _project_ref() -> str:

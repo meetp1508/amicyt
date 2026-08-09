@@ -130,9 +130,50 @@ _CATEGORY_ALIASES: list[tuple[str, str]] = [
 ]
 
 
+# The categories that are PURE EQUITY. Balanced Advantage and Aggressive Hybrid are deliberately
+# out: they hold bonds, so their return is not comparable to a small-cap fund's on a raw ranking,
+# and a user who says "equity" has not asked for a hybrid.
+EQUITY_CATEGORIES: tuple[str, ...] = (
+    "Flexi Cap", "Large Cap", "Nifty 50 Index", "Mid Cap", "Small Cap", "ELSS",
+)
+
+# Words that name a BREADTH rather than one category — "equity funds", "any fund", "all categories".
+# These are not a failed category lookup, they are a legitimate *scope*: see resolve_scope.
+_EQUITY_SCOPE_RE = re.compile(r"\b(equity|equities|stock\s+funds?|growth\s+funds?)\b", re.IGNORECASE)
+_ALL_SCOPE_RE = re.compile(r"^\s*(all|any|anything|all\s+categories|overall|general|diversified)\s*$",
+                           re.IGNORECASE)
+
+
 def category_names() -> list[str]:
     """The canonical category labels suggest_funds keeps a curated list for."""
     return list(CURATED_FUNDS)
+
+
+def resolve_scope(text: str | None) -> tuple[str | None, list[tuple[str, str]] | None, str | None]:
+    """Map the user's category words to (canonical_category, seed_pairs, scope_label).
+
+    Wider than resolve_category, because a category lookup is the WRONG question for the words users
+    actually type. "top 5 funds from equity" names a breadth, not one of the eight curated
+    categories — and resolve_category, having only "match one category or fail", returned None, so
+    suggest_funds answered a plain, answerable question with "'equity' isn't a fund category I keep a
+    curated list for" and a list of eight categories, six of which ARE equity (BUGS M16).
+
+    Returns (None, None, None) only when the words name nothing we cover, which is still an honest
+    refusal — it just no longer fires on the most common phrasing there is.
+    """
+    t = (text or "").strip()
+    if not t:
+        return None, None, None
+    exact = resolve_category(t)
+    if exact:                                   # a real single category wins over any breadth word
+        return exact, CURATED_FUNDS[exact], f"curated {exact} funds"
+    if _ALL_SCOPE_RE.match(t):
+        return None, [(c, n) for c, n, _ in all_curated()], "curated funds across all categories"
+    if _EQUITY_SCOPE_RE.search(t):
+        pairs = [(c, n) for cat in EQUITY_CATEGORIES for c, n in CURATED_FUNDS[cat]]
+        return None, pairs, ("curated EQUITY funds across "
+                             + ", ".join(EQUITY_CATEGORIES))
+    return None, None, None
 
 
 def all_curated() -> list[tuple[str, str, str]]:
